@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { NAvatar, NCard, NButton, NTabs, NTabPane, NBadge } from 'naive-ui'
+import { NAvatar, NCard, NButton, NTabs, NTabPane } from 'naive-ui'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
@@ -60,6 +60,15 @@ const tabOptions = [
   { label: '最近', key: 'recent' },
   { label: '市场', key: 'market' }
 ]
+
+// 简单的科室图标（占位），可按需替换为真正的 SVG
+const getDeptEmoji = (specialty: string) => {
+  if (!specialty) return '🧭'
+  if (specialty.includes('妇产')) return '🩺'
+  if (specialty.includes('外科')) return '🏥'
+  if (specialty.includes('眼科')) return '👁️'
+  return '🤖'
+}
 </script>
 
 <template>
@@ -73,7 +82,7 @@ const tabOptions = [
               <span class="text-white text-sm font-bold">AI</span>
             </div>
           </div>
-          <n-tabs v-model:value="activeTab" type="line" size="small">
+          <n-tabs v-model:value="activeTab" type="line" size="small" class="tabs-wrapper">
             <n-tab-pane 
               v-for="tab in tabOptions" 
               :key="tab.key" 
@@ -109,14 +118,17 @@ const tabOptions = [
                 <h3 class="text-lg font-semibold text-gray-900 dark:text-white truncate">
                   {{ human.name }}
                 </h3>
-                <n-badge v-if="human.certified" type="success" size="small">
-                  <span class="text-xs">已认证</span>
-                </n-badge>
+                <span v-if="human.certified" class="text-xs text-gray-400">已认证</span>
               </div>
               
-              <p class="text-sm text-blue-600 dark:text-blue-400 font-medium mb-1">
-                {{ human.specialty }}
-              </p>
+              <div class="flex items-center gap-2 mb-1">
+                <div class="w-8 h-8 rounded-full bg-gray-100 dark:bg-[#2c2f35] flex items-center justify-center text-base">
+                  {{ getDeptEmoji(human.specialty) }}
+                </div>
+                <p class="text-sm text-blue-600 dark:text-blue-400 font-medium">
+                  {{ human.specialty }}
+                </p>
+              </div>
               
               <p class="text-sm text-gray-600 dark:text-gray-300 truncate">
                 {{ human.expertise }}
@@ -128,6 +140,8 @@ const tabOptions = [
               <n-button 
                 type="success" 
                 size="small"
+                strong
+                round
                 @click.stop="handleExport(human.id)"
               >
                 导出
@@ -153,5 +167,12 @@ const tabOptions = [
 
 .n-card:hover {
   border-color: #3b82f6;
+}
+
+/* tabs 样式微调为绿色下划线与激活色 */
+.tabs-wrapper {
+  --n-bar-color: #22c55e;
+  --n-tab-text-color-active: #16a34a;
+  --n-tab-text-color: #6b7280;
 }
 </style>

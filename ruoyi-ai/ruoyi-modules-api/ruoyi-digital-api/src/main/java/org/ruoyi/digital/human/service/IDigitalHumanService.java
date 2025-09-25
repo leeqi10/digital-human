@@ -65,4 +65,14 @@ public interface IDigitalHumanService {
      * 克隆数字人
      */
     Boolean cloneDigitalHuman(Long id, String name);
+
+    /**
+     * 查询数字人详情并记录访问历史
+     */
+    DigitalHumanVo queryDetailById(Long id);
+
+    /**
+     * 查询用户最近访问的数字人列表
+     */
+    List<DigitalHumanVo> queryRecentAccessList(Long userId, Integer limit);
 }

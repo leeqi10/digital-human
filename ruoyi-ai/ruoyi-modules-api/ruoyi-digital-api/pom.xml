@@ -78,6 +78,11 @@
             <artifactId>ruoyi-common-chat</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>org.ruoyi</groupId>
+            <artifactId>ruoyi-common-digital</artifactId>
+        </dependency>
+
 
     </dependencies>
 

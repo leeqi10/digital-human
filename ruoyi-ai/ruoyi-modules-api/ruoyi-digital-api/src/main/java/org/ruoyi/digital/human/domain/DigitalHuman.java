@@ -88,15 +88,6 @@ public class DigitalHuman extends BaseEntity {
      */
     private String voiceConfig;
 
-    /**
-     * 是否公开(0-私有 1-公开)
-     */
-    private String isPublic;
-
-    /**
-     * 状态(0-禁用 1-启用)
-     */
-    private String status;
 
     /**
      * 租户编号

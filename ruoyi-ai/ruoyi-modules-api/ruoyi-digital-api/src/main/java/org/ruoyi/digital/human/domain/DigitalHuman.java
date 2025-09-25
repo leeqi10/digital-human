@@ -54,16 +54,6 @@ public class DigitalHuman extends BaseEntity {
     private String personalityType;
 
     /**
-     * 专长描述
-     */
-    private String expertise;
-
-    /**
-     * 角色定位
-     */
-    private String role;
-
-    /**
      * 系统提示词
      */
     private String systemPrompt;
@@ -72,26 +62,6 @@ public class DigitalHuman extends BaseEntity {
      * 音色ID
      */
     private String voiceId;
-
-    /**
-     * 音色名称
-     */
-    private String voiceName;
-
-    /**
-     * 音色类型(1-预设音色 2-克隆音色)
-     */
-    private String voiceType;
-
-    /**
-     * 音色配置参数
-     */
-    private String voiceConfig;
-
-    /**
-     * 是否公开(0-私有 1-公开)
-     */
-    private String isPublic;
 
     /**
      * 状态(0-禁用 1-启用)

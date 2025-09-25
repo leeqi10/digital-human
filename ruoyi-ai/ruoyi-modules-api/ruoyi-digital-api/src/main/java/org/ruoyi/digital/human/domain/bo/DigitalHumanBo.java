@@ -76,31 +76,6 @@ public class DigitalHumanBo extends BaseEntity {
     private String voiceId;
 
     /**
-     * 音色名称
-     */
-    private String voiceName;
-
-    /**
-     * 音色类型(1-预设音色 2-克隆音色)
-     */
-    private String voiceType;
-
-    /**
-     * 音色配置参数
-     */
-    private String voiceConfig;
-
-    /**
-     * 是否公开(0-私有 1-公开)
-     */
-    private String isPublic;
-
-    /**
-     * 状态(0-禁用 1-启用)
-     */
-    private String status;
-
-    /**
      * 关联的知识库ID列表
      */
     private List<Long> knowledgeIds;

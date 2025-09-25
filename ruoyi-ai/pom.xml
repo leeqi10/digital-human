@@ -357,6 +357,7 @@
         <module>ruoyi-modules-api</module>
         <module>ruoyi-admin</module>
         <module>ruoyi-extend</module>
+        <module>ruoyi-modules/ruoyi-digital</module>
     </modules>
 
     <packaging>pom</packaging>

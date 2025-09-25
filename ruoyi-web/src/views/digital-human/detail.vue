@@ -4,47 +4,66 @@ import { useRoute, useRouter } from 'vue-router'
 import { 
   NAvatar, 
   NButton, 
-  NTabs, 
-  NTabPane, 
   NIcon,
   NList,
   NListItem,
-  NThing
+  NThing,
+  NSpin,
+  useMessage
 } from 'naive-ui'
 import { 
   Person as PersonIcon,
-  Book as BookIcon,
-  Settings as EditIcon,
-  Play as PlayIcon
+  Book as BookIcon
 } from '@vicons/ionicons5'
+import { getDigitalHumanDetail, type DigitalHumanVo } from '@/api/digitalHuman'
 
 const route = useRoute()
 const router = useRouter()
+const message = useMessage()
 
 // 数字人详情数据
-const digitalHuman = ref({
-  id: 1,
-  name: '梁航男模 AI',
-  avatar: '/src/assets/avatar.jpg',
-  role: '过敏反应科 | 主任医师',
-  specialty: '擅长方向:捉迷藏',
-  certified: true,
-  description: '专业的AI数字人助手，具有丰富的医学知识和经验'
-})
+const digitalHuman = ref<DigitalHumanVo | null>(null)
+const loading = ref(false)
 
-const activeTab = ref('agentConfig')
+
+// 加载数字人详情
+const loadDigitalHumanDetail = async (id: number) => {
+  try {
+    loading.value = true
+    const response = await getDigitalHumanDetail(id)
+    
+    if (response) {
+      digitalHuman.value = response
+    }
+  } catch (error) {
+    console.error('加载数字人详情失败:', error)
+    message.error('加载数字人详情失败')
+    // 如果加载失败，返回上一页
+    router.back()
+  } finally {
+    loading.value = false
+  }
+}
 
 const handleBack = () => {
   router.back()
 }
 
 const handleChatPreview = () => {
-  // 跳转到聊天界面
-  router.push(`/digital-human/chat/${digitalHuman.value.id}`)
+  if (digitalHuman.value) {
+    // 跳转到聊天界面
+    router.push(`/digital-human/chat/${digitalHuman.value.id}`)
+  }
 }
 
 const handleFeatureClick = (feature: string) => {
   console.log('点击功能:', feature)
+  // 可以根据不同功能跳转到不同页面
+  if (feature === 'basicPersona') {
+    // 跳转到基础人设配置页面
+  } else if (feature === 'knowledge') {
+    // 跳转到知识库管理页面
+  }
 }
 
 const features = [
@@ -58,15 +77,18 @@ const features = [
     key: 'knowledge',
     label: '知识库',
     icon: BookIcon,
-    description: '0份',
-    badge: '0份'
+    description: '管理知识库'
   }
 ]
 
 onMounted(() => {
   const id = route.params.id
-  // 根据ID加载数字人详情数据
-  console.log('加载数字人详情:', id)
+  if (id && !isNaN(Number(id))) {
+    loadDigitalHumanDetail(Number(id))
+  } else {
+    message.error('无效的数字人 ID')
+    router.back()
+  }
 })
 </script>
 
@@ -88,86 +110,142 @@ onMounted(() => {
     </div>
     <!-- 主要内容区域 -->
     <div class="flex-1 overflow-auto">
-      <!-- 数字人信息卡片 -->
-      <div class="relative">
-        <!-- 背景图片 -->
-        <div class="h-64 bg-gradient-to-br from-blue-400 to-purple-500 relative overflow-hidden">
-          <div class="absolute inset-0 bg-black bg-opacity-20"></div>
-          <div class="absolute top-4 left-4">
-            <div class="bg-blue-500 text-white px-3 py-1 rounded-lg text-sm font-medium transform -rotate-12">
-              AI助理
+      <!-- 加载状态 -->
+      <div v-if="loading" class="flex justify-center items-center h-64">
+        <n-spin size="large" />
+        <span class="ml-3 text-gray-500">加载中...</span>
+      </div>
+      
+      <!-- 数字人信息内容 -->
+      <template v-else-if="digitalHuman">
+        <!-- 数字人信息卡片 -->
+        <div class="relative">
+          <!-- 背景图片 -->
+          <div class="h-64 bg-gradient-to-br from-blue-400 to-purple-500 relative overflow-hidden">
+            <div class="absolute inset-0 bg-black bg-opacity-20"></div>
+            <div class="absolute top-4 left-4">
+              <div class="bg-blue-500 text-white px-3 py-1 rounded-lg text-sm font-medium transform -rotate-12">
+                AI助理
+              </div>
+            </div>
+            <!-- 状态标识 -->
+            <div class="absolute top-4 right-4">
+              <div v-if="digitalHuman.status === '1'" class="bg-green-500 text-white px-3 py-1 rounded-lg text-sm font-medium">
+                已启用
+              </div>
+              <div v-else class="bg-gray-500 text-white px-3 py-1 rounded-lg text-sm font-medium">
+                已禁用
+              </div>
+            </div>
+          </div>
+          
+          <!-- 信息卡片 -->
+          <div class="bg-white dark:bg-[#25272d] mx-4 -mt-8 relative rounded-xl shadow-lg border border-gray-200 dark:border-gray-700">
+            <div class="p-6">
+              <div class="flex items-start justify-between">
+                <div class="flex items-center space-x-4">
+                  <n-avatar 
+                    :src="digitalHuman.avatar" 
+                    size="large" 
+                    round
+                    class="border-4 border-white dark:border-gray-700"
+                  />
+                  <div>
+                    <div class="flex items-center space-x-2 mb-1">
+                      <h2 class="text-xl font-bold text-gray-900 dark:text-white">
+                        {{ digitalHuman.name }}
+                      </h2>
+                      <span class="bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200 px-2 py-1 rounded-full text-xs font-medium">
+                        AI
+                      </span>
+                    </div>
+                    <p class="text-blue-600 dark:text-blue-400 font-medium mb-1">
+                      {{ digitalHuman.role }}
+                    </p>
+                    <p class="text-sm text-gray-600 dark:text-gray-300">
+                      {{ digitalHuman.expertise }}
+                    </p>
+                    <!-- 描述 -->
+                    <p v-if="digitalHuman.description" class="text-sm text-gray-500 dark:text-gray-400 mt-2">
+                      {{ digitalHuman.description }}
+                    </p>
+                    <!-- 知识库信息 -->
+                    <div v-if="digitalHuman.knowledgeCount > 0" class="flex items-center mt-2">
+                      <span class="text-xs text-green-600 bg-green-100 dark:bg-green-900 dark:text-green-300 px-2 py-1 rounded">
+                        已关联 {{ digitalHuman.knowledgeCount }} 个知识库
+                      </span>
+                    </div>
+                    <!-- 创建时间 -->
+                    <div class="text-xs text-gray-400 mt-2">
+                      创建时间：{{ new Date(digitalHuman.createTime).toLocaleString() }}
+                    </div>
+                  </div>
+                </div>
+                
+                <n-button 
+                  type="primary" 
+                  size="medium"
+                  :disabled="digitalHuman.status !== '1'"
+                  @click="handleChatPreview"
+                >
+                  对话预览
+                </n-button>
+              </div>
             </div>
           </div>
         </div>
-        
-        <!-- 信息卡片 -->
-        <div class="bg-white dark:bg-[#25272d] mx-4 -mt-8 relative rounded-xl shadow-lg border border-gray-200 dark:border-gray-700">
-          <div class="p-6">
-            <div class="flex items-start justify-between">
-              <div class="flex items-center space-x-4">
-                <n-avatar 
-                  :src="digitalHuman.avatar" 
-                  size="large" 
-                  round
-                  class="border-4 border-white dark:border-gray-700"
-                />
-                <div>
-                  <div class="flex items-center space-x-2 mb-1">
-                    <h2 class="text-xl font-bold text-gray-900 dark:text-white">
-                      {{ digitalHuman.name }}
-                    </h2>
-                    <span class="bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200 px-2 py-1 rounded-full text-xs font-medium">
-                      AI
+
+        <!-- 功能列表 -->
+        <div class="p-4">
+          <n-list>
+            <n-list-item 
+              v-for="feature in features" 
+              :key="feature.key"
+              class="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 rounded-lg p-4 mb-2"
+              @click="handleFeatureClick(feature.key)"
+            >
+              <n-thing>
+                <template #prefix>
+                  <n-icon :size="24" :color="feature.key === 'knowledge' ? '#10b981' : '#3b82f6'">
+                    <component :is="feature.icon" />
+                  </n-icon>
+                </template>
+                <template #header>
+                  <div class="flex items-center justify-between">
+                    <span class="font-medium text-gray-900 dark:text-white">{{ feature.label }}</span>
+                    <span v-if="feature.key === 'knowledge'" class="text-sm text-gray-500 dark:text-gray-400">
+                      {{ digitalHuman.knowledgeCount }}个
                     </span>
                   </div>
-                  <p class="text-blue-600 dark:text-blue-400 font-medium mb-1">
-                    {{ digitalHuman.role }}
-                  </p>
-                  <p class="text-sm text-gray-600 dark:text-gray-300">
-                    {{ digitalHuman.specialty }}
-                  </p>
-                </div>
-              </div>
-              
-              <n-button 
-                type="primary" 
-                size="medium"
-                @click="handleChatPreview"
-              >
-                对话预览
-              </n-button>
+                </template>
+                <template #description>
+                  <span v-if="feature.key === 'basicPersona'" class="text-sm text-gray-500">
+                    配置数字人的基本信息、性格特点和专业能力
+                  </span>
+                  <span v-else-if="feature.key === 'knowledge'" class="text-sm text-gray-500">
+                    管理数字人的知识库，提升问答准确性
+                  </span>
+                </template>
+              </n-thing>
+            </n-list-item>
+          </n-list>
+          
+          <!-- 系统提示词 -->
+          <div v-if="digitalHuman.systemPrompt" class="mt-6 p-4 bg-gray-50 dark:bg-gray-800 rounded-lg">
+            <h3 class="text-sm font-medium text-gray-900 dark:text-white mb-2">系统提示词</h3>
+            <p class="text-sm text-gray-600 dark:text-gray-300">{{ digitalHuman.systemPrompt }}</p>
+          </div>
+          
+          <!-- 音色信息 -->
+          <div v-if="digitalHuman.voiceName" class="mt-4 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
+            <h3 class="text-sm font-medium text-gray-900 dark:text-white mb-2">音色配置</h3>
+            <div class="text-sm text-gray-600 dark:text-gray-300">
+              <p>音色名称：{{ digitalHuman.voiceName }}</p>
+              <p v-if="digitalHuman.voiceType">音色类型：{{ digitalHuman.voiceType === '1' ? '预设音色' : '克隆音色' }}</p>
             </div>
           </div>
         </div>
-      </div>
-
-      <!-- 功能列表 -->
-      <div class="p-4">
-        <n-list>
-          <n-list-item 
-            v-for="feature in features" 
-            :key="feature.key"
-            class="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 rounded-lg p-4 mb-2"
-            @click="handleFeatureClick(feature.key)"
-          >
-            <n-thing>
-              <template #prefix>
-                <n-icon :size="24" :color="feature.key === 'dataAnnotation' ? '#10b981' : '#3b82f6'">
-                  <component :is="feature.icon" />
-                </n-icon>
-              </template>
-              <template #header>
-                <div class="flex items-center justify-between">
-                  <span class="font-medium text-gray-900 dark:text-white">{{ feature.label }}</span>
-                  <span v-if="feature.badge" class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ feature.badge }}
-                  </span>
-                </div>
-              </template>
-            </n-thing>
-          </n-list-item>
-        </n-list>
-      </div>
+      </template>
     </div>
   </div>
 </template>

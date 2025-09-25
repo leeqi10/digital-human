@@ -347,6 +347,11 @@
                 <artifactId>ruoyi-digital-api</artifactId>
                 <version>${revision}</version>
             </dependency>
+            <dependency>
+                <groupId>org.ruoyi</groupId>
+                <artifactId>ruoyi-digital</artifactId>
+                <version>${revision}</version>
+            </dependency>
 
             <dependency>
                 <groupId>org.ruoyi</groupId>

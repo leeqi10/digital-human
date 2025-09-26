@@ -152,4 +152,15 @@ public class DigitalHumanServiceImpl implements IDigitalHumanService {
                 .collect(Collectors.toList());
     }
 
+    @Override
+    public Boolean updateByHumanIdAndVoiceId(DigitalHumanBo bo) {
+        // 获取数据
+        DigitalHuman digitalHuman = baseMapper.selectById(bo.getId());
+        if (digitalHuman == null) {
+            return false;
+        }
+        digitalHuman.setId(bo.getId());
+        digitalHuman.setVoiceId(bo.getVoiceId());
+        return baseMapper.updateById(digitalHuman) > 0;
+    }
 }

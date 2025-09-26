@@ -73,10 +73,10 @@ public class DigitalHumanVoiceVo implements Serializable {
     private String voiceConfig;
 
     /**
-     * 是否默认音色(0-否 1-是)
+     * 是否默认公开(0-否 1-是)
      */
-    @ExcelProperty(value = "是否默认音色")
-    private String isDefault;
+    @ExcelProperty(value = "是否默认公开")
+    private String isDefaultPublic;
 
     /**
      * 状态(0-禁用 1-启用 2-训练中)

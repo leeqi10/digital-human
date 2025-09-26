@@ -75,4 +75,8 @@ public interface IDigitalHumanService {
      * 查询用户最近访问的数字人列表
      */
     List<DigitalHumanVo> queryRecentAccessList(Long userId, Integer limit);
+    /**
+     * 修改数字人配置
+     */
+    Boolean updateByHumanIdAndVoiceId(DigitalHumanBo bo);
 }

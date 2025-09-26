@@ -62,18 +62,6 @@ public class DigitalHumanVo implements Serializable {
     private String personalityType;
 
     /**
-     * 专长描述
-     */
-    @ExcelProperty(value = "专长描述")
-    private String expertise;
-
-    /**
-     * 角色定位
-     */
-    @ExcelProperty(value = "角色定位")
-    private String role;
-
-    /**
      * 系统提示词
      */
     @ExcelProperty(value = "系统提示词")
@@ -102,18 +90,6 @@ public class DigitalHumanVo implements Serializable {
      */
     @ExcelProperty(value = "音色配置参数")
     private String voiceConfig;
-
-    /**
-     * 是否公开(0-私有 1-公开)
-     */
-    @ExcelProperty(value = "是否公开")
-    private String isPublic;
-
-    /**
-     * 状态(0-禁用 1-启用)
-     */
-    @ExcelProperty(value = "状态")
-    private String status;
 
     /**
      * 创建时间

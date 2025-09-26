@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
+import org.redisson.api.RList;
 import org.ruoyi.common.core.utils.StringUtils;
 import org.ruoyi.common.digital.constant.RedisKeyConst;
 import org.ruoyi.common.redis.utils.RedisUtils;
@@ -93,78 +94,62 @@ public class DigitalHumanServiceImpl implements IDigitalHumanService {
 
     @Override
     public DigitalHumanVo queryDetailById(Long id) {
-        // 查询数字人详情
         DigitalHumanVo digitalHumanVo = baseMapper.selectVoById(id);
         if (digitalHumanVo == null) {
             return null;
         }
 
-        // 获取当前用户ID
         Long userId = LoginHelper.getUserId();
         if (userId != null) {
-            // 记录用户访问历史到Redis，设置过期时间为1周
-            String redisKey = String.format(RedisKeyConst.RECENT_ACCESS_LIST,userId);
-            
-            // 获取现有的访问记录
-            List<Long> recentIds = RedisUtils.getCacheList(redisKey);
-            if (recentIds == null) {
-                recentIds = new ArrayList<>();
+            String redisKey = String.format(RedisKeyConst.RECENT_ACCESS_LIST, userId);
+
+            // 使用原生 Redis List：先移除已有的，再插入到最前面
+            RList<Long> rList = RedisUtils.CLIENT.getList(redisKey);
+            rList.remove(id);
+            rList.add(0, id);
+
+            // 截断只保留前 10 个
+            if (rList.size() > 10) {
+                rList.trim(0, 9); // 保留索引 0~9 共 10 个
             }
-            
-            // 移除已存在的相同ID（如果存在）
-            recentIds.remove(id);
-            
-            // 将当前ID添加到列表开头
-            recentIds.add(0, id);
-            
-            // 限制最近访问记录数量，最多保存20个
-            if (recentIds.size() > 20) {
-                recentIds = recentIds.subList(0, 20);
-            }
-            
-            // 保存到Redis，设置过期时间为1周
-            RedisUtils.setCacheList(redisKey, recentIds);
-            RedisUtils.expire(redisKey, Duration.ofDays(7));
+
+            // 设置过期时间 7 天
+            rList.expire(Duration.ofDays(7));
         }
 
         return digitalHumanVo;
     }
-
     @Override
     public List<DigitalHumanVo> queryRecentAccessList(Long userId, Integer limit) {
         if (userId == null) {
-            return new ArrayList<>();
+            return Collections.emptyList();
         }
 
-        // 从Redis获取用户最近访问的数字人ID列表
-        String redisKey = String.format(RedisKeyConst.RECENT_ACCESS_LIST,userId);
-        List<Long> recentIds = RedisUtils.getCacheList(redisKey);
-        
-        if (recentIds == null || recentIds.isEmpty()) {
-            return new ArrayList<>();
+        String redisKey = String.format(RedisKeyConst.RECENT_ACCESS_LIST, userId);
+        RList<Long> rList = RedisUtils.CLIENT.getList(redisKey);
+        if (rList.isEmpty()) {
+            return Collections.emptyList();
         }
 
-        // 限制返回数量
-        if (limit != null && limit > 0) {
-            recentIds = recentIds.stream().limit(limit).collect(Collectors.toList());
-        }
+        List<Long> recentIds = (limit != null && limit > 0)
+                ? rList.readAll().stream().limit(limit).toList()
+                : rList.readAll();
 
-        // 根据ID列表查询数字人信息
         if (recentIds.isEmpty()) {
-            return new ArrayList<>();
+            return Collections.emptyList();
         }
 
         LambdaQueryWrapper<DigitalHuman> lqw = Wrappers.lambdaQuery();
-        lqw.in(DigitalHuman::getId, recentIds);// 只查询启用状态的数字人
+        lqw.in(DigitalHuman::getId, recentIds);
         List<DigitalHumanVo> digitalHumanVos = baseMapper.selectVoList(lqw);
-        
-        // 按照访问顺序排序
+
+        // 保持访问顺序
         Map<Long, DigitalHumanVo> voMap = digitalHumanVos.stream()
                 .collect(Collectors.toMap(DigitalHumanVo::getId, vo -> vo));
-        
         return recentIds.stream()
                 .map(voMap::get)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
     }
+
 }

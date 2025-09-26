@@ -130,11 +130,8 @@ onMounted(() => {
             </div>
             <!-- 状态标识 -->
             <div class="absolute top-4 right-4">
-              <div v-if="digitalHuman.status === '1'" class="bg-green-500 text-white px-3 py-1 rounded-lg text-sm font-medium">
+              <div class="bg-green-500 text-white px-3 py-1 rounded-lg text-sm font-medium">
                 已启用
-              </div>
-              <div v-else class="bg-gray-500 text-white px-3 py-1 rounded-lg text-sm font-medium">
-                已禁用
               </div>
             </div>
           </div>
@@ -159,11 +156,8 @@ onMounted(() => {
                         AI
                       </span>
                     </div>
-                    <p class="text-blue-600 dark:text-blue-400 font-medium mb-1">
-                      {{ digitalHuman.role }}
-                    </p>
-                    <p class="text-sm text-gray-600 dark:text-gray-300">
-                      {{ digitalHuman.expertise }}
+                    <p v-if="digitalHuman.personalityType" class="text-blue-600 dark:text-blue-400 font-medium mb-1">
+                      {{ digitalHuman.personalityType }}
                     </p>
                     <!-- 描述 -->
                     <p v-if="digitalHuman.description" class="text-sm text-gray-500 dark:text-gray-400 mt-2">
@@ -185,7 +179,6 @@ onMounted(() => {
                 <n-button 
                   type="primary" 
                   size="medium"
-                  :disabled="digitalHuman.status !== '1'"
                   @click="handleChatPreview"
                 >
                   对话预览

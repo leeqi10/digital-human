@@ -52,17 +52,6 @@ public class DigitalHuman extends BaseEntity {
      * 人格类型(MBTI)
      */
     private String personalityType;
-
-    /**
-     * 专长描述
-     */
-    private String expertise;
-
-    /**
-     * 角色定位
-     */
-    private String role;
-
     /**
      * 系统提示词
      */
@@ -72,23 +61,6 @@ public class DigitalHuman extends BaseEntity {
      * 音色ID
      */
     private String voiceId;
-
-    /**
-     * 音色名称
-     */
-    private String voiceName;
-
-    /**
-     * 音色类型(1-预设音色 2-克隆音色)
-     */
-    private String voiceType;
-
-    /**
-     * 音色配置参数
-     */
-    private String voiceConfig;
-
-
     /**
      * 租户编号
      */

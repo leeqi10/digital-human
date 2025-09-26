@@ -36,12 +36,17 @@ const loadDigitalHumans = async (refresh = false) => {
     
     const response = await getDigitalHumanList({
       pageNum: pagination.value.pageNum,
-      pageSize: pagination.value.pageSize,
-      status: '1' // 只查询启用状态的数字人
+      pageSize: pagination.value.pageSize
     })
     
     if (response && response.code === 200) {
       const newData = response.rows || []
+      console.log('API响应数据:', { 
+        total: response.total, 
+        newDataLength: newData.length, 
+        currentLength: digitalHumans.value.length,
+        refresh 
+      })
       
       if (refresh) {
         digitalHumans.value = newData
@@ -54,7 +59,10 @@ const loadDigitalHumans = async (refresh = false) => {
       // 判断是否还有更多数据
       if (digitalHumans.value.length >= pagination.value.total) {
         finished.value = true
+        console.log('所有数据已加载完成')
       }
+    } else {
+      console.error('API响应错误:', response)
     }
   } catch (error) {
     console.error('加载数字人列表失败:', error)
@@ -88,8 +96,17 @@ const handleRefresh = async () => {
 
 // 加载更多
 const handleLoadMore = () => {
+  console.log('handleLoadMore 被调用', { 
+    loading: loading.value, 
+    finished: finished.value, 
+    activeTab: activeTab.value,
+    pageNum: pagination.value.pageNum,
+    total: pagination.value.total
+  })
+  
   if (!loading.value && !finished.value && activeTab.value === 'market') {
     pagination.value.pageNum++
+    console.log('开始加载下一页，页码:', pagination.value.pageNum)
     loadDigitalHumans()
   }
 }
@@ -122,7 +139,8 @@ const handleTabChange = (value: string) => {
   activeTab.value = value
   if (value === 'recent') {
     loadRecentHumans()
-  } else if (value === 'market' && digitalHumans.value.length === 0) {
+  } else if (value === 'market') {
+    // 每次切换到市场标签都重新加载，确保有数据
     loadDigitalHumans(true)
   }
 }
@@ -176,6 +194,7 @@ const handleScroll = () => {
   
   // 距离底部50px时触发加载更多
   if (scrollTop + clientHeight >= scrollHeight - 50) {
+    console.log('触发滚动加载更多', { scrollTop, scrollHeight, clientHeight, activeTab: activeTab.value })
     handleLoadMore()
   }
 }
@@ -185,17 +204,17 @@ onMounted(() => {
   loadRecentHumans()
 })
 
-// 简单的科室图标（占位），可按需替换为真正的 SVG
-const getDeptEmoji = (role: string) => {
-  if (!role) return '🧭'
-  if (role.includes('妇产') || role.includes('产科')) return '🩺'
-  if (role.includes('外科')) return '🏥'
-  if (role.includes('眼科')) return '👁️'
-  if (role.includes('内科')) return '🫀'
-  if (role.includes('儿科')) return '👶'
-  if (role.includes('皮肤')) return '🧴'
-  if (role.includes('口腔') || role.includes('牙科')) return '🦷'
-  if (role.includes('心理') || role.includes('精神')) return '🧠'
+// 简单的性格类型图标（占位），可按需替换为真正的 SVG
+const getDeptEmoji = (personalityType: string) => {
+  if (!personalityType) return '🧭'
+  if (personalityType.includes('INTJ') || personalityType.includes('建筑师')) return '🏗️'
+  if (personalityType.includes('ENFP') || personalityType.includes('竞选者')) return '🎭'
+  if (personalityType.includes('ISTJ') || personalityType.includes('物流师')) return '📋'
+  if (personalityType.includes('ESFP') || personalityType.includes('娱乐家')) return '🎪'
+  if (personalityType.includes('INFP') || personalityType.includes('调停者')) return '🕊️'
+  if (personalityType.includes('ESTJ') || personalityType.includes('总经理')) return '👔'
+  if (personalityType.includes('ISFJ') || personalityType.includes('守护者')) return '🛡️'
+  if (personalityType.includes('ENTP') || personalityType.includes('辩论家')) return '💡'
   return '🤖'
 }
 </script>
@@ -227,6 +246,7 @@ const getDeptEmoji = (role: string) => {
     <div 
       ref="scrollContainer"
       class="flex-1 overflow-auto p-4"
+      style="height: calc(100vh - 120px);"
       @touchstart="handleTouchStart"
       @touchmove="handleTouchMove"
       @touchend="handleTouchEnd"
@@ -262,21 +282,20 @@ const getDeptEmoji = (role: string) => {
                   <h3 class="text-lg font-semibold text-gray-900 dark:text-white truncate">
                     {{ human.name }}
                   </h3>
-                  <span v-if="human.status === '1'" class="text-xs text-gray-400">已认证</span>
                 </div>
                 
-                <div class="flex items-center gap-2 mb-1">
+                <p class="text-sm text-gray-600 dark:text-gray-300 truncate mb-1">
+                  {{ human.description }}
+                </p>
+                
+                <div v-if="human.personalityType" class="flex items-center gap-2 mb-1">
                   <div class="w-8 h-8 rounded-full bg-gray-100 dark:bg-[#2c2f35] flex items-center justify-center text-base">
-                    {{ getDeptEmoji(human.role) }}
+                    {{ getDeptEmoji(human.personalityType) }}
                   </div>
                   <p class="text-sm text-blue-600 dark:text-blue-400 font-medium">
-                    {{ human.role }}
+                    {{ human.personalityType }}
                   </p>
                 </div>
-                
-                <p class="text-sm text-gray-600 dark:text-gray-300 truncate">
-                  {{ human.expertise }}
-                </p>
                 
                 <!-- 知识库数量 -->
                 <div v-if="human.knowledgeCount > 0" class="flex items-center mt-1">
@@ -316,6 +335,22 @@ const getDeptEmoji = (role: string) => {
       <div v-if="finished && activeTab === 'market' && digitalHumans.length > 0" class="text-center py-4 text-gray-500">
         没有更多数据了
       </div>
+      
+      <!-- 调试信息
+      <div v-if="activeTab === 'market'" class="text-center py-2 text-xs text-gray-400">
+        调试信息: 页码{{ pagination.pageNum }}/{{ Math.ceil(pagination.total / pagination.pageSize) }}, 
+        总数{{ pagination.total }}, 
+        已加载{{ digitalHumans.length }}条, 
+        状态: {{ loading ? '加载中' : finished ? '已完成' : '可加载' }}
+        <br>
+        <button 
+          @click="handleLoadMore" 
+          :disabled="loading || finished"
+          class="mt-2 px-3 py-1 bg-blue-500 text-white text-xs rounded disabled:bg-gray-300"
+        >
+          手动加载更多
+        </button>
+      </div> -->
     </div>
 
   </div>

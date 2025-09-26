@@ -56,16 +56,6 @@ public class DigitalHumanBo extends BaseEntity {
     private String personalityType;
 
     /**
-     * 专长描述
-     */
-    private String expertise;
-
-    /**
-     * 角色定位
-     */
-    private String role;
-
-    /**
      * 系统提示词
      */
     private String systemPrompt;

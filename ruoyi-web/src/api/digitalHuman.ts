@@ -5,10 +5,12 @@ export interface DigitalHumanQueryParams {
   pageNum?: number
   pageSize?: number
   name?: string
-  role?: string
-  expertise?: string
-  isPublic?: string
-  status?: string
+  avatar?: string
+  description?: string
+  personalityType?: string
+  systemPrompt?: string
+  voiceId?: string
+  knowledgeIds?: number[]
   orderByColumn?: string
   isAsc?: string
 }
@@ -21,15 +23,11 @@ export interface DigitalHumanVo {
   avatar: string
   description: string
   personalityType: string
-  expertise: string
-  role: string
   systemPrompt: string
   voiceId: string
   voiceName: string
   voiceType: string
   voiceConfig: string
-  isPublic: string
-  status: string
   createTime: string
   updateTime: string
   remark: string

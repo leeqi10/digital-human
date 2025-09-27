@@ -76,3 +76,45 @@ export function getfragmentList(docId: string) {
 		method: "get",
 	});
 }
+
+// 知识库信息接口
+export interface KnowledgeInfoVo {
+	id: number
+	kid: string
+	uid: number
+	kname: string
+	share: number
+	description?: string
+	knowledgeSeparator?: string
+	questionSeparator?: string
+	overlapChar?: number
+	retrieveLimit: number
+	textBlockSize: number
+	vectorModelName: string
+	embeddingModelName: string
+	systemPrompt?: string
+	remark?: string
+	createTime: string
+	updateTime: string
+}
+
+/**
+ * 根据ID查询知识库详情
+ */
+export function getKnowledgeById(id: number): Promise<KnowledgeInfoVo> {
+	return request({
+		url: `/knowledge/list`,
+		method: "get",
+		params: { 
+			id,
+			pageNum: 1,
+			pageSize: 1
+		}
+	}).then((response: any) => {
+		// 如果返回的是分页数据，取第一条记录
+		if (response && response.rows && response.rows.length > 0) {
+			return response.rows[0];
+		}
+		return response;
+	});
+}

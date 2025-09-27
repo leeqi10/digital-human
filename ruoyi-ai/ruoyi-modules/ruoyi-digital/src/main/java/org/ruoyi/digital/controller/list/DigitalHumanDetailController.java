@@ -4,10 +4,13 @@ import lombok.RequiredArgsConstructor;
 import org.ruoyi.common.satoken.utils.LoginHelper;
 import org.ruoyi.core.page.PageQuery;
 import org.ruoyi.core.page.TableDataInfo;
+import org.ruoyi.digital.human.domain.DigitalHumanKnowledge;
 import org.ruoyi.digital.human.domain.bo.DigitalHumanBo;
 import org.ruoyi.digital.human.domain.bo.DigitalHumanVoiceBo;
+import org.ruoyi.digital.human.domain.vo.DigitalHumanKnowledgeVo;
 import org.ruoyi.digital.human.domain.vo.DigitalHumanVo;
 import org.ruoyi.digital.human.domain.vo.DigitalHumanVoiceVo;
+import org.ruoyi.digital.human.service.IDigitalHumanKnowledgeService;
 import org.ruoyi.digital.human.service.IDigitalHumanService;
 import org.ruoyi.digital.human.service.IDigitalHumanVoiceService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +34,8 @@ public class DigitalHumanDetailController {
     private IDigitalHumanVoiceService digitalHumanVoiceService;
     @Autowired
     private IDigitalHumanService digitalHumanService;
+    @Autowired
+    private IDigitalHumanKnowledgeService digitalHumanKnowledgeService;
     /**
      * 查询声音选择的列表接口
      */
@@ -53,5 +58,6 @@ public class DigitalHumanDetailController {
     public Boolean updateDigital(@RequestBody DigitalHumanBo bo) {
         return digitalHumanService.updateByHumanIdAndVoiceId(bo);
     }
+
 
 }

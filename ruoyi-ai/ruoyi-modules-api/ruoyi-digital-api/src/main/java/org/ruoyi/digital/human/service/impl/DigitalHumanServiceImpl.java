@@ -12,8 +12,11 @@ import org.ruoyi.common.satoken.utils.LoginHelper;
 import org.ruoyi.core.page.PageQuery;
 import org.ruoyi.core.page.TableDataInfo;
 import org.ruoyi.digital.human.domain.DigitalHuman;
+import org.ruoyi.digital.human.domain.DigitalHumanKnowledge;
 import org.ruoyi.digital.human.domain.bo.DigitalHumanBo;
+import org.ruoyi.digital.human.domain.vo.DigitalHumanKnowledgeVo;
 import org.ruoyi.digital.human.domain.vo.DigitalHumanVo;
+import org.ruoyi.digital.human.mapper.DigitalHumanKnowledgeMapper;
 import org.ruoyi.digital.human.mapper.DigitalHumanMapper;
 import org.ruoyi.digital.human.service.IDigitalHumanService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +37,8 @@ import java.util.stream.Collectors;
 public class DigitalHumanServiceImpl implements IDigitalHumanService {
     @Autowired
     private DigitalHumanMapper baseMapper;
+    @Autowired
+    private DigitalHumanKnowledgeMapper digitalHumanKnowledgeMapper;
     @Override
     public DigitalHumanVo queryById(Long id) {
         return null;
@@ -99,6 +104,15 @@ public class DigitalHumanServiceImpl implements IDigitalHumanService {
             return null;
         }
 
+        // 查询关联的知识库表
+        LambdaQueryWrapper<DigitalHumanKnowledge> lqw = Wrappers.lambdaQuery();
+        lqw.eq(DigitalHumanKnowledge::getDigitalHumanId, digitalHumanVo.getId());
+        List<DigitalHumanKnowledgeVo> digitalHumanKnowledgeVos = digitalHumanKnowledgeMapper.selectVoList(lqw);
+        if (digitalHumanKnowledgeVos != null) {
+            digitalHumanVo.setKnowledgeList(digitalHumanKnowledgeVos);
+            digitalHumanVo.setKnowledgeCount(digitalHumanKnowledgeVos.size());
+
+        }
         Long userId = LoginHelper.getUserId();
         if (userId != null) {
             String redisKey = String.format(RedisKeyConst.RECENT_ACCESS_LIST, userId);

@@ -12,10 +12,11 @@ import {
   useMessage
 } from 'naive-ui'
 import { 
-  Person as PersonIcon,
+  VolumeHigh as VolumeIcon,
   Book as BookIcon
 } from '@vicons/ionicons5'
 import { getDigitalHumanDetail, type DigitalHumanVo } from '@/api/digitalHuman'
+import { VoiceSettingModal, KnowledgeDetailModal } from '@/components/DigitalHuman'
 
 const route = useRoute()
 const router = useRouter()
@@ -24,6 +25,10 @@ const message = useMessage()
 // 数字人详情数据
 const digitalHuman = ref<DigitalHumanVo | null>(null)
 const loading = ref(false)
+
+// 弹窗状态
+const voiceModalVisible = ref(false)
+const knowledgeModalVisible = ref(false)
 
 
 // 加载数字人详情
@@ -59,25 +64,43 @@ const handleChatPreview = () => {
 const handleFeatureClick = (feature: string) => {
   console.log('点击功能:', feature)
   // 可以根据不同功能跳转到不同页面
-  if (feature === 'basicPersona') {
-    // 跳转到基础人设配置页面
+  if (feature === 'voiceSetting') {
+    // 打开声音设置弹窗
+    console.log('打开声音设置弹窗，数字人ID:', digitalHuman.value?.id, '当前声音ID:', digitalHuman.value?.voiceId)
+    voiceModalVisible.value = true
   } else if (feature === 'knowledge') {
-    // 跳转到知识库管理页面
+    // 打开知识库详情弹窗
+    console.log('知识库数据:', digitalHuman.value?.knowledgeList)
+    if (digitalHuman.value && digitalHuman.value.knowledgeList.length > 0) {
+      const knowledgeIds = digitalHuman.value.knowledgeList.map(k => Number(k.id || k))
+      console.log('提取的知识库IDs:', knowledgeIds)
+      knowledgeModalVisible.value = true
+    } else {
+      message.info('暂无关联的知识库')
+    }
+  }
+}
+
+// 声音设置保存成功回调
+const handleVoiceSettingSuccess = () => {
+  // 重新加载数字人详情
+  if (digitalHuman.value) {
+    loadDigitalHumanDetail(digitalHuman.value.id)
   }
 }
 
 const features = [
   {
-    key: 'basicPersona',
-    label: '基础人设',
-    icon: PersonIcon,
-    description: '配置数字人的基本信息'
+    key: 'voiceSetting',
+    label: '声音设置',
+    icon: VolumeIcon,
+    description: '配置数字人的声音设置'
   },
   {
     key: 'knowledge',
     label: '知识库',
     icon: BookIcon,
-    description: '管理知识库'
+    description: '查看关联的知识库详情'
   }
 ]
 
@@ -212,11 +235,11 @@ onMounted(() => {
                   </div>
                 </template>
                 <template #description>
-                  <span v-if="feature.key === 'basicPersona'" class="text-sm text-gray-500">
-                    配置数字人的基本信息、性格特点和专业能力
+                  <span v-if="feature.key === 'voiceSetting'" class="text-sm text-gray-500">
+                    配置数字人的声音设置，包括音色选择和参数调整
                   </span>
                   <span v-else-if="feature.key === 'knowledge'" class="text-sm text-gray-500">
-                    管理数字人的知识库，提升问答准确性
+                    查看数字人关联的知识库详情信息
                   </span>
                 </template>
               </n-thing>
@@ -229,17 +252,35 @@ onMounted(() => {
             <p class="text-sm text-gray-600 dark:text-gray-300">{{ digitalHuman.systemPrompt }}</p>
           </div>
           
-          <!-- 音色信息 -->
-          <div v-if="digitalHuman.voiceName" class="mt-4 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
+          <!-- 音色信息
+          <div class="mt-4 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
             <h3 class="text-sm font-medium text-gray-900 dark:text-white mb-2">音色配置</h3>
-            <div class="text-sm text-gray-600 dark:text-gray-300">
-              <p>音色名称：{{ digitalHuman.voiceName }}</p>
+            <div v-if="digitalHuman.voiceName || digitalHuman.voiceId" class="text-sm text-gray-600 dark:text-gray-300">
+              <p>音色名称：{{ digitalHuman.voiceName || '未知声音' }}</p>
               <p v-if="digitalHuman.voiceType">音色类型：{{ digitalHuman.voiceType === '1' ? '预设音色' : '克隆音色' }}</p>
+              <p v-if="digitalHuman.voiceId" class="text-xs text-gray-400 mt-1">声音ID: {{ digitalHuman.voiceId }}</p>
             </div>
-          </div>
+            <div v-else class="text-sm text-gray-500 dark:text-gray-400">
+              <p>未设置声音，点击"声音设置"进行配置</p>
+            </div>
+          </div> -->
         </div>
       </template>
     </div>
+    
+    <!-- 声音设置弹窗 -->
+    <VoiceSettingModal
+      v-model:visible="voiceModalVisible"
+      :digital-id="digitalHuman?.id || 0"
+      :current-voice-id="digitalHuman?.voiceId"
+      @success="handleVoiceSettingSuccess"
+    />
+    
+    <!-- 知识库详情弹窗 -->
+    <KnowledgeDetailModal
+      v-model:visible="knowledgeModalVisible"
+      :knowledge-ids="digitalHuman?.knowledgeList?.map(k => Number(k.id || k)) || []"
+    />
   </div>
 </template>
 

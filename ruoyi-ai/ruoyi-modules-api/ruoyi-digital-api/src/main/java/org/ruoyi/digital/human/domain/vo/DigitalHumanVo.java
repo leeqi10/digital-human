@@ -112,7 +112,7 @@ public class DigitalHumanVo implements Serializable {
     /**
      * 关联的知识库列表
      */
-    private List<Object> knowledgeList;
+    private List<DigitalHumanKnowledgeVo> knowledgeList;
 
     /**
      * 知识库数量

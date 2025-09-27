@@ -74,3 +74,49 @@ export function getRecentDigitalHumans(limit: number = 10): Promise<DigitalHuman
     params: { limit }
   })
 }
+
+// 声音相关接口
+export interface VoiceVo {
+  id: string
+  voiceName: string
+  voiceType: string // 1: 预设音色, 2: 克隆音色
+  remark?: string
+  voiceConfig?: string
+  sampleAudioUrl?: string
+}
+
+export interface VoiceUpdateReq {
+  id: number
+  voiceId: string
+}
+
+/**
+ * 查询数字人声音详情
+ */
+export function getDigitalVoiceDetail(id: number): Promise<VoiceVo> {
+  return request({
+    url: `/digital/detail/voice/detail/${id}`,
+    method: 'get'
+  })
+}
+
+/**
+ * 查询声音列表
+ */
+export function getVoiceList(): Promise<VoiceVo[]> {
+  return request({
+    url: '/digital/detail/voice/list',
+    method: 'get'
+  })
+}
+
+/**
+ * 更新数字人声音设置
+ */
+export function updateDigitalVoice(data: VoiceUpdateReq): Promise<any> {
+  return request({
+    url: '/digital/detail/voice/update/digital',
+    method: 'put',
+    data
+  })
+}

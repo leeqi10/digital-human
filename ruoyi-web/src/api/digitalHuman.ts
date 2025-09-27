@@ -120,3 +120,45 @@ export function updateDigitalVoice(data: VoiceUpdateReq): Promise<any> {
     data
   })
 }
+
+// 会话相关接口
+export interface ChatSessionVo {
+  id: number
+  userId: number
+  sessionTitle: string
+  sessionContent: string
+  remark?: string
+  createTime: string
+  conversationId: string
+}
+
+export interface ChatSessionQueryParams {
+  pageNum?: number
+  pageSize?: number
+  userId?: number
+  sessionTitle?: string
+  conversationId?: string
+  orderByColumn?: string
+  isAsc?: string
+}
+
+/**
+ * 查询会话管理列表
+ */
+export function getChatSessionList(params: ChatSessionQueryParams): Promise<TableDataInfo<ChatSessionVo>> {
+  return request({
+    url: '/system/session/list',
+    method: 'get',
+    params
+  })
+}
+
+/**
+ * 获取会话管理详细信息
+ */
+export function getChatSessionDetail(id: number): Promise<ChatSessionVo> {
+  return request({
+    url: `/system/session/${id}`,
+    method: 'get'
+  })
+}

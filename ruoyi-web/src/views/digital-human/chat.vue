@@ -6,13 +6,18 @@ import {
   NButton,
   NIcon,
   NScrollbar,
-  NInput
+  NInput,
+  NDrawer,
+  NDrawerContent
 } from 'naive-ui'
 import { 
   Call as CallIcon,
   Mic as MicIcon,
-  Send as SendIcon
+  Send as SendIcon,
+  Menu as MenuIcon
 } from '@vicons/ionicons5'
+import { ChatSessionList } from '@/components/DigitalHuman'
+import type { ChatSessionVo } from '@/api/digitalHuman'
 
 const route = useRoute()
 const router = useRouter()
@@ -54,6 +59,8 @@ const aiInfo = ref({
 const inputValue = ref('')
 const isRecording = ref(false)
 const isVoiceMode = ref(false)
+const showSessionDrawer = ref(false)
+const currentSession = ref<ChatSessionVo | null>(null)
 
 const handleSend = () => {
   if (inputValue.value.trim()) {
@@ -111,6 +118,29 @@ const handleSuggestedTopic = (topic: string) => {
   handleSend()
 }
 
+const handleSessionSelect = (session: ChatSessionVo) => {
+  currentSession.value = session
+  showSessionDrawer.value = false
+  
+  // 这里可以根据选中的会话加载对应的聊天记录
+  // 暂时清空当前消息，实际应该加载会话对应的消息
+  messages.value = []
+  
+  // 可以根据会话内容显示一些初始信息
+  if (session.sessionContent) {
+    messages.value.push({
+      id: Date.now(),
+      type: 'ai',
+      content: `已切换到会话：${session.sessionTitle}`,
+      timestamp: new Date()
+    })
+  }
+}
+
+const toggleSessionDrawer = () => {
+  showSessionDrawer.value = !showSessionDrawer.value
+}
+
 onMounted(() => {
   const id = route.params.id
   console.log('加载聊天界面:', id)
@@ -131,12 +161,19 @@ onMounted(() => {
           </button>
           <n-avatar :src="aiInfo.avatar" size="small" round />
           <div>
-            <div class="font-medium text-gray-900 dark:text-white">{{ aiInfo.name }}</div>
+            <div class="font-medium text-gray-900 dark:text-white">
+              {{ currentSession?.sessionTitle || aiInfo.name }}
+            </div>
             <div class="text-xs text-gray-500 dark:text-gray-400">{{ aiInfo.subtitle }}</div>
           </div>
         </div>
         
         <div class="flex items-center space-x-2">
+          <n-button quaternary circle @click="toggleSessionDrawer">
+            <template #icon>
+              <n-icon><MenuIcon /></n-icon>
+            </template>
+          </n-button>
           <n-button quaternary circle @click="handleCall">
             <template #icon>
               <n-icon><CallIcon /></n-icon>
@@ -254,6 +291,23 @@ onMounted(() => {
         </button>
       </div>
     </div>
+
+    <!-- 会话抽屉 -->
+    <n-drawer 
+      v-model:show="showSessionDrawer" 
+      :width="320" 
+      placement="right"
+      :trap-focus="false"
+      :block-scroll="false"
+    >
+      <n-drawer-content title="会话记录" closable>
+        <ChatSessionList 
+          :digital-human-id="Number(route.params.id)"
+          :selected-session-id="currentSession?.id"
+          @session-select="handleSessionSelect"
+        />
+      </n-drawer-content>
+    </n-drawer>
   </div>
 </template>
 

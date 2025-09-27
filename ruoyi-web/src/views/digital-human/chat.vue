@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, nextTick, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { 
   NAvatar, 
@@ -8,7 +8,8 @@ import {
   NScrollbar,
   NInput,
   NDrawer,
-  NDrawerContent
+  NDrawerContent,
+  NSpin
 } from 'naive-ui'
 import { 
   Call as CallIcon,
@@ -17,38 +18,34 @@ import {
   Menu as MenuIcon
 } from '@vicons/ionicons5'
 import { ChatSessionList } from '@/components/DigitalHuman'
-import type { ChatSessionVo } from '@/api/digitalHuman'
+import type { ChatSessionVo, ChatMessageVo, WebSocketMessage } from '@/api/digitalHuman'
+import { getChatMessageList as fetchChatMessageList } from '@/api/digitalHuman'
+import { wsManager } from '@/utils/websocket'
 
 const route = useRoute()
 const router = useRouter()
 
+// 消息数据结构调整，对应后端API
+interface MessageItem {
+  id: number
+  type: 'user' | 'ai'
+  content: string
+  timestamp: Date
+  sessionId?: number
+}
+
 // 聊天数据
-const messages = ref([
-  {
-    id: 1,
-    type: 'ai',
-    content: '具体规则如下:',
-    timestamp: new Date()
-  },
-  {
-    id: 2,
-    type: 'ai',
-    content: '1. 同一消费者组内:集群中属于同一消费者组的多个服务实例,会共同分摊订阅主题(Topic)的消息,即一条消息只会被该组内的一个实例消费,避免重复处理。',
-    timestamp: new Date()
-  },
-  {
-    id: 3,
-    type: 'ai',
-    content: '2. 不同消费者组间:集群中属于不同消费者组的服务实例,会各自独立订阅主题的消息,即一条消息会被所有订阅了该主题的消费者组分别消费一次。',
-    timestamp: new Date()
-  },
-  {
-    id: 4,
-    type: 'ai',
-    content: '例如:若你的服务集群部署了3个实例,且都配置为同一消费者组,则它们会共同消费消息,每条消息仅被其中1个实例接收;若3个实例分属3个不同消费者组,则每条消息会被3个实例各接收一次。',
-    timestamp: new Date()
-  }
-])
+const messages = ref<MessageItem[]>([])
+
+// 分页相关状态
+const loading = ref(false)
+const hasMoreMessages = ref(true)
+const currentPage = ref(1)
+const pageSize = ref(20)
+const totalMessages = ref(0)
+
+// 滚动容器引用
+const scrollbarRef = ref<InstanceType<typeof NScrollbar> | null>(null)
 
 const aiInfo = ref({
   name: '豆包',
@@ -62,25 +59,116 @@ const isVoiceMode = ref(false)
 const showSessionDrawer = ref(false)
 const currentSession = ref<ChatSessionVo | null>(null)
 
-const handleSend = () => {
+// 加载消息列表
+const loadMessages = async (isLoadMore = false) => {
+  if (loading.value || !currentSession.value?.id) return
+  
+  loading.value = true
+  
+  try {
+    const params = {
+      sessionId: currentSession.value.id,
+      pageNum: isLoadMore ? currentPage.value + 1 : 1,
+      pageSize: pageSize.value,
+      orderByColumn: 'createTime',
+      isAsc: 'desc' // 按时间倒序，最新的在前面
+    }
+    
+    const response = await fetchChatMessageList(params)
+    
+    if (response.code === 200) {
+      const newMessages = response.rows.map((msg: ChatMessageVo) => ({
+        id: msg.id,
+        type: msg.messageType,
+        content: msg.content,
+        timestamp: new Date(msg.createTime),
+        sessionId: msg.sessionId
+      }))
+      
+      if (isLoadMore) {
+        // 向上滑动加载历史数据，插入到数组开头
+        messages.value.unshift(...newMessages.reverse())
+        currentPage.value++
+      } else {
+        // 初始加载或刷新
+        messages.value = newMessages.reverse()
+        currentPage.value = 1
+      }
+      
+      totalMessages.value = response.total
+      hasMoreMessages.value = messages.value.length < response.total
+    }
+  } catch (error) {
+    console.error('加载消息失败:', error)
+  } finally {
+    loading.value = false
+  }
+}
+
+const handleSend = async () => {
   if (inputValue.value.trim()) {
-    messages.value.push({
+    const userMessage: MessageItem = {
       id: Date.now(),
       type: 'user',
       content: inputValue.value,
-      timestamp: new Date()
-    })
+      timestamp: new Date(),
+      sessionId: currentSession.value?.id
+    }
+    
+    messages.value.push(userMessage)
     inputValue.value = ''
     
-    // 模拟AI回复
+    // 滚动到底部
+    await nextTick()
+    scrollToBottom()
+    
+    // TODO: 这里后续会替换为WebSocket发送消息
+    // 使用WebSocket发送消息（预留，目前注释）
+    // if (wsManager.isConnected) {
+    //   wsManager.sendMessage(userMessage.content, 'user')
+    // }
+    
+    // 目前先模拟AI回复，后续WebSocket会自动处理AI回复
     setTimeout(() => {
-      messages.value.push({
+      const aiMessage: MessageItem = {
         id: Date.now() + 1,
         type: 'ai',
         content: '我理解您的问题，让我为您详细解答...',
-        timestamp: new Date()
+        timestamp: new Date(),
+        sessionId: currentSession.value?.id
+      }
+      messages.value.push(aiMessage)
+      
+      nextTick(() => {
+        scrollToBottom()
       })
     }, 1000)
+  }
+}
+
+// 滚动到底部
+const scrollToBottom = () => {
+  if (scrollbarRef.value) {
+    scrollbarRef.value.scrollTo({ top: scrollbarRef.value.scrollbarInstRef?.containerRef?.scrollHeight })
+  }
+}
+
+// 处理滚动事件，实现向上滑动加载历史数据
+const handleScroll = (e: Event) => {
+  const target = e.target as HTMLElement
+  
+  // 当滚动到顶部附近时，加载更多历史消息
+  if (target.scrollTop <= 100 && hasMoreMessages.value && !loading.value) {
+    const oldScrollHeight = target.scrollHeight
+    const oldScrollTop = target.scrollTop
+    
+    loadMessages(true).then(() => {
+      // 加载完成后，保持滚动位置
+      nextTick(() => {
+        const newScrollHeight = target.scrollHeight
+        target.scrollTop = oldScrollTop + (newScrollHeight - oldScrollHeight)
+      })
+    })
   }
 }
 
@@ -119,31 +207,81 @@ const handleSuggestedTopic = (topic: string) => {
 }
 
 const handleSessionSelect = (session: ChatSessionVo) => {
+  // 清理旧的WebSocket连接
+  cleanupWebSocket()
+  
   currentSession.value = session
   showSessionDrawer.value = false
   
-  // 这里可以根据选中的会话加载对应的聊天记录
-  // 暂时清空当前消息，实际应该加载会话对应的消息
-  messages.value = []
+  // 重置分页状态
+  currentPage.value = 1
+  hasMoreMessages.value = true
+  totalMessages.value = 0
   
-  // 可以根据会话内容显示一些初始信息
-  if (session.sessionContent) {
-    messages.value.push({
-      id: Date.now(),
-      type: 'ai',
-      content: `已切换到会话：${session.sessionTitle}`,
-      timestamp: new Date()
-    })
-  }
+  // 加载选中会话的消息记录
+  loadMessages()
+  
+  // 初始化新的WebSocket连接（预留）
+  // initWebSocket()
 }
 
 const toggleSessionDrawer = () => {
   showSessionDrawer.value = !showSessionDrawer.value
 }
 
+// WebSocket消息处理
+const handleWebSocketMessage = (message: WebSocketMessage) => {
+  if (message.type === 'message' && message.sessionId === currentSession.value?.id) {
+    const newMessage: MessageItem = {
+      id: message.messageId || Date.now(),
+      type: message.messageType || 'ai',
+      content: message.content,
+      timestamp: new Date(message.timestamp),
+      sessionId: message.sessionId
+    }
+    
+    messages.value.push(newMessage)
+    
+    // 滚动到底部
+    nextTick(() => {
+      scrollToBottom()
+    })
+  }
+}
+
+// 初始化WebSocket连接（预留给后端WebSocket实现）
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const initWebSocket = () => {
+  if (currentSession.value?.id) {
+    // 设置消息处理器
+    wsManager.onMessage(handleWebSocketMessage)
+    
+    // 连接WebSocket
+    wsManager.connect(currentSession.value.id)
+  }
+}
+
+// 清理WebSocket连接
+const cleanupWebSocket = () => {
+  wsManager.offMessage(handleWebSocketMessage)
+  wsManager.disconnect()
+}
+
 onMounted(() => {
   const id = route.params.id
   console.log('加载聊天界面:', id)
+  
+  // 如果有当前会话，则加载消息
+  if (currentSession.value?.id) {
+    loadMessages()
+    // 初始化WebSocket连接（预留）
+    // initWebSocket()
+  }
+})
+
+// 组件卸载时清理WebSocket连接
+onUnmounted(() => {
+  cleanupWebSocket()
 })
 </script>
 
@@ -185,7 +323,21 @@ onMounted(() => {
 
     <!-- 聊天内容区域 -->
     <div class="flex-1 overflow-hidden">
-      <n-scrollbar class="h-full">
+      <n-scrollbar ref="scrollbarRef" class="h-full" @scroll="handleScroll">
+        <!-- 历史消息加载提示 -->
+        <div v-if="loading && hasMoreMessages" class="flex justify-center py-4">
+          <n-spin size="small">
+            <template #description>
+              <span class="text-sm text-gray-500 dark:text-gray-400">加载历史消息...</span>
+            </template>
+          </n-spin>
+        </div>
+        
+        <!-- 没有更多历史消息提示 -->
+        <div v-if="!hasMoreMessages && messages.length > 0" class="flex justify-center py-2">
+          <span class="text-xs text-gray-400 dark:text-gray-500">没有更多历史消息了</span>
+        </div>
+        
         <div class="p-4 space-y-4">
           <!-- AI消息 -->
           <div 

@@ -162,3 +162,61 @@ export function getChatSessionDetail(id: number): Promise<ChatSessionVo> {
     method: 'get'
   })
 }
+
+// 消息相关接口
+export interface ChatMessageVo {
+  id: number
+  sessionId: number
+  messageType: 'user' | 'ai'  // 消息类型：用户消息或AI回复
+  content: string
+  createTime: string
+  updateTime?: string
+  remark?: string
+}
+
+export interface ChatMessageQueryParams {
+  sessionId: number  // 会话ID，必需参数
+  pageNum?: number
+  pageSize?: number
+  messageType?: 'user' | 'ai'
+  orderByColumn?: string
+  isAsc?: string
+}
+
+/**
+ * 查询消息列表 - 支持分页
+ */
+export function getChatMessageList(params: ChatMessageQueryParams): Promise<TableDataInfo<ChatMessageVo>> {
+  return request({
+    url: '/digital/message/list',
+    method: 'get',
+    params
+  })
+}
+
+// WebSocket消息接口 - 预留给后端WebSocket消息分发使用
+export interface WebSocketMessage {
+  type: 'message' | 'typing' | 'system'  // 消息类型
+  sessionId: number
+  content: string
+  messageType?: 'user' | 'ai'
+  timestamp: string
+  messageId?: number
+}
+
+/**
+ * WebSocket消息处理器类型 - 预留接口
+ */
+export type WebSocketMessageHandler = (message: WebSocketMessage) => void
+
+/**
+ * WebSocket连接管理 - 预留接口
+ */
+export interface WebSocketManager {
+  connect(sessionId: number): void
+  disconnect(): void
+  sendMessage(content: string, messageType: 'user' | 'ai'): void
+  onMessage(handler: WebSocketMessageHandler): void
+  onError(handler: (error: Event) => void): void
+  onClose(handler: () => void): void
+}

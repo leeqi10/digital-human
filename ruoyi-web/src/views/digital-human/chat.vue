@@ -31,7 +31,9 @@ import type {
 } from '@/api/digitalHuman'
 import { 
   getChatMessageList as fetchChatMessageList, 
-  sendDigitalChatMessage 
+  sendDigitalChatMessage,
+  getDigitalHumanDetail,
+  type DigitalHumanVo
 } from '@/api/digitalHuman'
 import { modelList } from '@/api/model'
 // import { wsManager } from '@/utils/websocket' // 暂时注释，等WebSocket实现后再启用
@@ -69,6 +71,9 @@ const aiInfo = ref({
   subtitle: '内容由 AI 生成'
 })
 
+// 数字人详情信息
+const digitalHumanInfo = ref<DigitalHumanVo | null>(null)
+
 const inputValue = ref('')
 const isRecording = ref(false)
 const isVoiceMode = ref(false)
@@ -82,6 +87,24 @@ const showModelModal = ref(false)
 const selectedModel = ref('deep-seek')
 const modelOptions = ref<Array<{label: string, value: string}>>([])
 const loadingModels = ref(false)
+
+// 加载数字人详情信息
+const loadDigitalHumanInfo = async (id: number) => {
+  try {
+    const response = await getDigitalHumanDetail(id)
+    if (response) {
+      digitalHumanInfo.value = response
+      // 更新AI信息
+      aiInfo.value = {
+        name: response.name || '豆包',
+        avatar: response.avatar || '/src/assets/avatar.jpg',
+        subtitle: '内容由 AI 生成'
+      }
+    }
+  } catch (error) {
+    console.error('加载数字人详情失败:', error)
+  }
+}
 
 // 加载模型列表
 const loadModelList = async () => {
@@ -241,6 +264,7 @@ const handleSend = async () => {
           // 处理SSE数据流
           if (data.trim() === '[DONE]') {
             isSending.value = false
+            messages.value[aiMessageIndex].isTyping = false
             return
           }
           
@@ -248,6 +272,7 @@ const handleSend = async () => {
           const cleanData = data.replace(/^data:\s*/, '').trim()
           if (!cleanData || cleanData === '[DONE]') {
             isSending.value = false
+            messages.value[aiMessageIndex].isTyping = false
             return
           }
           
@@ -274,6 +299,7 @@ const handleSend = async () => {
           // 如果不是JSON数据，可能是普通文本，直接添加
           if (data && !data.startsWith('data:') && !data.includes('{')) {
             messages.value[aiMessageIndex].content += data
+            messages.value[aiMessageIndex].isTyping = false
             nextTick(() => {
               scrollToBottom()
             })
@@ -439,6 +465,11 @@ const toggleSessionDrawer = () => {
 onMounted(async () => {
   const id = route.params.id
   console.log('加载聊天界面:', id)
+  
+  // 先加载数字人详情信息
+  if (id && !isNaN(Number(id))) {
+    await loadDigitalHumanInfo(Number(id))
+  }
   
   // 如果没有当前会话，创建一个临时会话用于聊天
   if (!currentSession.value?.id) {

@@ -4,13 +4,16 @@ xfyun:
   enabled: true
   
   # 应用ID（必填）
-  app-id: your_app_id_here
+  app-id: 8d728de4
   
   # API密钥（必填）
-  api-key: your_api_key_here
+  api-key: f27cf7acdefe7e909f1256acc4ac5a05
+  
+  # API密钥（必填，用于语音识别鉴权）
+  api-secret: NDRiYzAyNWVkYzU2NDBmYjYyOWQ0MWZh
   
   # WebSocket连接URL
-  ws-url: wss://rtasr.xfyun.cn/v1/ws
+  ws-url: wss://tts-api.xfyun.cn/v2/tts
   
   # 连接配置
   connect-timeout: 30000

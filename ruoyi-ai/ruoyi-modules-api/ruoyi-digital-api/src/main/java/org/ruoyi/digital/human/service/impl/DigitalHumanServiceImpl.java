@@ -41,7 +41,7 @@ public class DigitalHumanServiceImpl implements IDigitalHumanService {
     private DigitalHumanKnowledgeMapper digitalHumanKnowledgeMapper;
     @Override
     public DigitalHumanVo queryById(Long id) {
-        return null;
+        return queryDetailById(id);
     }
 
     @Override

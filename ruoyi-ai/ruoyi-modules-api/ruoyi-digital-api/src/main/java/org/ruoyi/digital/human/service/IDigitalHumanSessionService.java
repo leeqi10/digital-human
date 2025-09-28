@@ -54,7 +54,7 @@ public interface IDigitalHumanSessionService {
      * @param firstMessage 第一条消息（用作标题）
      * @return 会话信息
      */
-    DigitalHumanSessionVo createOrGetSession(Long userId, Long digitalHumanId, String sessionType, String firstMessage);
+    DigitalHumanSessionVo createOrGetSession(Long userId, Long digitalHumanId, String sessionType, String firstMessage,Long sessionId);
 
     /**
      * 更新会话信息

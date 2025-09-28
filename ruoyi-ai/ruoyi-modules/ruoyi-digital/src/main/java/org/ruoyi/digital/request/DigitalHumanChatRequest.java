@@ -35,10 +35,10 @@ public class DigitalHumanChatRequest {
     private String content;
 
     /**
-     * 消息类型（1-文本 2-语音 3-图片）
+     * 消息类型（1-文本 2-语音 ）
      */
     @NotNull(message = "消息类型不能为空")
-    @Schema(description = "消息类型：1-文本 2-语音 3-图片", allowableValues = {"1", "2", "3"})
+    @Schema(description = "消息类型：1-文本 2-语音 ", allowableValues = {"1", "2"})
     private String messageType;
 
     /**
@@ -47,11 +47,6 @@ public class DigitalHumanChatRequest {
     @Schema(description = "会话类型：1-文字聊天 2-语音通话", allowableValues = {"1", "2"})
     private String sessionType = "1";
 
-    /**
-     * 输出类型（1-纯文本 2-文本+语音）
-     */
-    @Schema(description = "输出类型：1-纯文本 2-文本+语音", allowableValues = {"1", "2"})
-    private String outputType = "1";
 
     /**
      * 语音文件（语音消息时需要）
@@ -60,27 +55,15 @@ public class DigitalHumanChatRequest {
     private MultipartFile audioFile;
 
     /**
-     * 语音文件URL（也可以通过URL传递语音文件）
-     */
-    @Schema(description = "语音文件URL")
-    private String audioUrl;
-
-    /**
      * 使用的AI模型（可选）
      */
     @Schema(description = "AI模型名称")
     private String model;
 
     /**
-     * 是否使用知识库增强
+     * 输出类型
      */
-    @Schema(description = "是否使用知识库增强")
-    private Boolean useKnowledge = true;
-
-    /**
-     * 是否流式输出
-     */
-    @Schema(description = "是否流式输出")
-    private Boolean stream = true;
+    @Schema(description = "输出类型：1-文本 2-文本+语音")
+    private String outputType = "1";
 
 }

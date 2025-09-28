@@ -37,7 +37,7 @@ public class DigitalHumanChatController {
     @PostMapping("/send")
     @Operation(summary = "数字人聊天", description = "支持文本和语音输入，可配置文本或语音输出")
     public SseEmitter chat(@RequestBody @Valid DigitalHumanChatRequest request, HttpServletRequest httpRequest) {
-        log.info("收到数字人聊天请求: digitalHumanId={}, messageType={}, outputType={}", 
+        log.info("收到数字人聊天请求: digitalHumanId={}, messageType={}, outputType={}",
                 request.getDigitalHumanId(), request.getMessageType(), request.getOutputType());
         
         return digitalHumanChatService.chat(request, httpRequest);
@@ -53,30 +53,4 @@ public class DigitalHumanChatController {
         
         return digitalHumanChatService.voiceChat(request, httpRequest);
     }
-
-    /**
-     * 语音上传并聊天接口
-     */
-    @PostMapping("/voice-upload")
-    @Operation(summary = "语音文件上传聊天", description = "上传语音文件进行聊天")
-    public SseEmitter voiceUploadChat(@ModelAttribute @Valid DigitalHumanChatRequest request, HttpServletRequest httpRequest) {
-        log.info("收到语音文件上传聊天请求: digitalHumanId={}, hasAudioFile={}", 
-                request.getDigitalHumanId(), request.getAudioFile() != null);
-        
-        // 设置消息类型为语音
-        request.setMessageType("2");
-        
-        return digitalHumanChatService.chat(request, httpRequest);
-    }
-
-    /**
-     * 获取数字人聊天配置
-     */
-    @GetMapping("/config/{digitalHumanId}")
-    @Operation(summary = "获取数字人聊天配置", description = "获取指定数字人的聊天配置信息")
-    public R<Object> getChatConfig(@PathVariable("digitalHumanId") Long digitalHumanId) {
-        // TODO: 实现获取数字人聊天配置的逻辑
-        return R.ok("聊天配置获取成功");
-    }
-
 }

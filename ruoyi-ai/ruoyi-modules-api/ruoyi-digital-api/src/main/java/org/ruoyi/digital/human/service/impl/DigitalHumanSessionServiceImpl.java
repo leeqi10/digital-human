@@ -79,21 +79,12 @@ public class DigitalHumanSessionServiceImpl implements IDigitalHumanSessionServi
     }
 
     @Override
-    public DigitalHumanSessionVo createOrGetSession(Long userId, Long digitalHumanId, String sessionType, String firstMessage) {
-        // 查询是否存在进行中的会话
-        LambdaQueryWrapper<DigitalHumanSession> lqw = Wrappers.lambdaQuery();
-        lqw.eq(DigitalHumanSession::getUserId, userId);
-        lqw.eq(DigitalHumanSession::getDigitalHumanId, digitalHumanId);
-        lqw.eq(DigitalHumanSession::getSessionType, sessionType);
-        lqw.eq(DigitalHumanSession::getStatus, "1"); // 1-进行中
-        lqw.orderByDesc(DigitalHumanSession::getCreateTime);
-        lqw.last("LIMIT 1");
-        
-        List<DigitalHumanSessionVo> existingSessions = baseMapper.selectVoList(lqw);
-        if (!existingSessions.isEmpty()) {
-            return existingSessions.get(0);
+    public DigitalHumanSessionVo createOrGetSession(Long userId, Long digitalHumanId, String sessionType, String firstMessage,Long sessionId) {
+        // 检查会话是否存在
+        DigitalHumanSessionVo session = queryById(sessionId);
+        if (session != null) {
+            return session;
         }
-        
         // 创建新会话
         DigitalHumanSessionBo newSessionBo = new DigitalHumanSessionBo();
         newSessionBo.setUserId(userId);

@@ -4,14 +4,16 @@ import io.reactivex.Single;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.ruoyi.chat.service.chat.ISseService;
 import org.ruoyi.common.chat.entity.chat.Message;
 import org.ruoyi.common.chat.request.ChatRequest;
 import org.ruoyi.common.core.utils.StringUtils;
-import org.ruoyi.common.digital.xfyun.XfyunApi;
-import org.ruoyi.common.digital.xfyun.XfyunApiFactory;
-import org.ruoyi.common.digital.xfyun.entity.XfyunTranscriptionRequest;
-import org.ruoyi.common.digital.xfyun.entity.XfyunTranscriptionResponse;
+import org.ruoyi.common.digital.service.XfyunVoiceRecognitionService;
+import org.ruoyi.common.digital.service.XfyunTextToSpeechService;
 import org.ruoyi.common.satoken.utils.LoginHelper;
+import org.ruoyi.digital.SeeEmitter.DigitalHumanSseEmitter;
+import org.ruoyi.digital.human.domain.vo.DigitalHumanKnowledgeVo;
+import org.ruoyi.digital.human.domain.vo.DigitalHumanMessageVo;
 import org.ruoyi.digital.request.DigitalHumanChatRequest;
 import org.ruoyi.digital.service.IDigitalHumanChatService;
 import org.ruoyi.digital.human.domain.bo.DigitalHumanMessageBo;
@@ -50,12 +52,13 @@ public class DigitalHumanChatServiceImpl implements IDigitalHumanChatService {
     @Autowired
     private IDigitalHumanMessageService digitalHumanMessageService;
 
+    @Autowired
+    private XfyunVoiceRecognitionService voiceRecognitionService;
 
-    @Value("${xfyun.app-id:}")
-    private String xfyunAppId;
-
-    @Value("${xfyun.api-key:}")
-    private String xfyunApiKey;
+    @Autowired
+    private XfyunTextToSpeechService textToSpeechService;
+    @Autowired
+    private ISseService sseService;
 
     @Value("${ruoyi.profile:/tmp/ruoyi-uploads}")
     private String uploadPath;
@@ -67,16 +70,13 @@ public class DigitalHumanChatServiceImpl implements IDigitalHumanChatService {
         try {
             // 获取当前用户ID
             Long userId = LoginHelper.getUserId();
-            
+            // 处理用户输入消息
+            String userMessage = request.getContent();
             // 获取数字人信息
             DigitalHumanVo digitalHuman = digitalHumanService.queryById(request.getDigitalHumanId());
             if (digitalHuman == null) {
                 throw new RuntimeException("数字人不存在");
             }
-            
-            // 处理用户输入消息
-            String userMessage = request.getContent();
-            
             // 如果是语音消息，先转换为文本
             if ("2".equals(request.getMessageType()) && StringUtils.isBlank(userMessage)) {
                 userMessage = processVoiceInput(request);
@@ -91,22 +91,19 @@ public class DigitalHumanChatServiceImpl implements IDigitalHumanChatService {
                 userId, 
                 request.getDigitalHumanId(), 
                 request.getSessionType(), 
-                userMessage
+                userMessage,
+                    request.getSessionId()
             );
-            
-            // 保存用户消息
-            saveUserMessage(session.getId(), userId, request.getDigitalHumanId(), userMessage, request.getMessageType(), request.getAudioUrl());
-            
-            // 构建聊天请求
-            ChatRequest chatRequest = buildChatRequest(digitalHuman, session, userMessage, userId);
 
-            // 创建增强的SSE发射器，用于保存AI回复
-            //todo 这里还需要改换为数字人消息服务
-//            SseEmitter sseEmitter = sseService.sseChat(chatRequest, httpRequest);
-//
-//            // 包装SSE发射器以保存消息和更新会话
-//            return wrapSseEmitterForDigitalHuman(sseEmitter, session, digitalHuman, request.getOutputType());
-            return null;
+            // 构建聊天请求
+            ChatRequest chatRequest = buildChatRequest(digitalHuman, session, userMessage, userId,request.getModel());
+            // 保存用户消息
+            saveUserMessage(session.getId(), userId, request.getDigitalHumanId(), userMessage, request.getMessageType());
+
+            SseEmitter sseEmitter = sseService.sseChat(chatRequest, httpRequest);
+
+            // 包装SSE发射器以保存消息和更新会话
+            return wrapSseEmitterForDigitalHuman(sseEmitter, session, digitalHuman, request.getOutputType());
             
         } catch (Exception e) {
             log.error("数字人聊天失败", e);
@@ -139,14 +136,10 @@ public class DigitalHumanChatServiceImpl implements IDigitalHumanChatService {
     private String processVoiceInput(DigitalHumanChatRequest request) {
         try {
             MultipartFile audioFile = request.getAudioFile();
-            String audioUrl = request.getAudioUrl();
             
             if (audioFile != null && !audioFile.isEmpty()) {
                 // 通过文件进行语音识别
                 return recognizeAudioFromFile(audioFile);
-            } else if (StringUtils.isNotBlank(audioUrl)) {
-                // 通过URL进行语音识别
-                return recognizeAudioFromUrl(audioUrl);
             } else {
                 throw new RuntimeException("语音消息缺少音频文件或URL");
             }
@@ -162,31 +155,25 @@ public class DigitalHumanChatServiceImpl implements IDigitalHumanChatService {
      */
     private String recognizeAudioFromFile(MultipartFile audioFile) {
         try {
-            // 创建科大讯飞API客户端
-            XfyunApi xfyunApi = XfyunApiFactory.create(xfyunAppId, xfyunApiKey);
+            log.info("开始语音识别，文件名: {}, 文件大小: {} bytes", audioFile.getOriginalFilename(), audioFile.getSize());
             
-            // 构建识别请求
-            XfyunTranscriptionRequest transcriptionRequest = new XfyunTranscriptionRequest();
-            transcriptionRequest.setAppId(xfyunAppId);
-            transcriptionRequest.setApiKey(xfyunApiKey);
-            transcriptionRequest.setAudioData(audioFile.getBytes());
-            transcriptionRequest.setRealTime(false); // 同步识别
+            // 获取音频数据
+            byte[] audioData = audioFile.getBytes();
             
-            // 执行语音识别
-            Single<XfyunTranscriptionResponse> response = xfyunApi.transcription(transcriptionRequest);
-            XfyunTranscriptionResponse result = response.blockingGet();
+            // 使用新的语音识别服务
+            String recognitionResult = voiceRecognitionService.recognizeAudio(audioData);
             
-//            if (result != null && StringUtils.isNotBlank(result.getText())) {
-//                return result.getText();
-//            } else {
-//                throw new RuntimeException("语音识别结果为空");
-//            }
+            if (StringUtils.isBlank(recognitionResult)) {
+                throw new RuntimeException("语音识别结果为空");
+            }
+            
+            log.info("语音识别成功，识别结果: {}", recognitionResult);
+            return recognitionResult;
             
         } catch (Exception e) {
-            log.error("科大讯飞语音识别失败", e);
+            log.error("语音识别失败", e);
             throw new RuntimeException("语音识别失败: " + e.getMessage());
         }
-        return null;
     }
 
     /**
@@ -200,7 +187,7 @@ public class DigitalHumanChatServiceImpl implements IDigitalHumanChatService {
     /**
      * 保存用户消息
      */
-    private void saveUserMessage(Long sessionId, Long userId, Long digitalHumanId, String content, String messageType, String audioUrl) {
+    private void saveUserMessage(Long sessionId, Long userId, Long digitalHumanId, String content, String messageType) {
         DigitalHumanMessageBo messageBo = new DigitalHumanMessageBo();
         messageBo.setSessionId(sessionId);
         messageBo.setUserId(userId);
@@ -208,7 +195,6 @@ public class DigitalHumanChatServiceImpl implements IDigitalHumanChatService {
         messageBo.setContent(content);
         messageBo.setMessageType(messageType);
         messageBo.setRole("user");
-        messageBo.setAudioUrl(audioUrl);
         
         digitalHumanMessageService.insertByBo(messageBo);
     }
@@ -216,20 +202,30 @@ public class DigitalHumanChatServiceImpl implements IDigitalHumanChatService {
     /**
      * 构建聊天请求
      */
-    private ChatRequest buildChatRequest(DigitalHumanVo digitalHuman, DigitalHumanSessionVo session, String userMessage, Long userId) {
+    private ChatRequest buildChatRequest(DigitalHumanVo digitalHuman, DigitalHumanSessionVo session, String userMessage, Long userId,String model) {
         ChatRequest chatRequest = new ChatRequest();
         chatRequest.setUserId(userId);
         chatRequest.setSessionId(session.getId());
-        chatRequest.setPrompt(userMessage);
         chatRequest.setSysPrompt(digitalHuman.getSystemPrompt());
+        List<DigitalHumanKnowledgeVo> knowledgeList = digitalHuman.getKnowledgeList();
+        List<Long> knowledgeIds = new ArrayList<>();
+        if (knowledgeList != null && !knowledgeList.isEmpty()) {
+            for (DigitalHumanKnowledgeVo knowledge : knowledgeList) {
+                knowledgeIds.add(knowledge.getKnowledgeId());
+            }
+        }
+        chatRequest.setKids(knowledgeIds);
         
         // 构建消息历史
         List<Message> messages = buildMessageHistory(session.getId(), userMessage);
         chatRequest.setMessages(messages);
         
-        // 设置模型
-        chatRequest.setModel("gpt-3.5-turbo"); // 默认模型，可以从配置获取
-        
+        // 设置模型 暂时写死如果没选择
+        if (StringUtils.isEmpty(model)){
+            chatRequest.setModel("deepseek-reasoner");
+        }else{
+            chatRequest.setModel(model);
+        }
         // 设置流式输出
         chatRequest.setStream(true);
         
@@ -243,11 +239,11 @@ public class DigitalHumanChatServiceImpl implements IDigitalHumanChatService {
         List<Message> messages = new ArrayList<>();
         
         // 获取历史消息（限制最近20条）
-        List<org.ruoyi.digital.human.domain.vo.DigitalHumanMessageVo> history = 
+        List<DigitalHumanMessageVo> history =
             digitalHumanMessageService.queryMessageHistory(sessionId, 20);
         
         // 转换为聊天消息格式
-        for (org.ruoyi.digital.human.domain.vo.DigitalHumanMessageVo msg : history) {
+        for (DigitalHumanMessageVo msg : history) {
             Message message = new Message();
             message.setRole(msg.getRole());
             message.setContent(msg.getContent());
@@ -267,98 +263,10 @@ public class DigitalHumanChatServiceImpl implements IDigitalHumanChatService {
      * 包装SSE发射器以保存数字人消息和更新会话
      */
     private SseEmitter wrapSseEmitterForDigitalHuman(SseEmitter originalEmitter, DigitalHumanSessionVo session, DigitalHumanVo digitalHuman, String outputType) {
-        return new DigitalHumanSseEmitter(originalEmitter, session, digitalHuman, outputType, digitalHumanMessageService, digitalHumanSessionService);
+        return new DigitalHumanSseEmitter(originalEmitter, session, digitalHuman, outputType, digitalHumanMessageService, digitalHumanSessionService,textToSpeechService);
     }
 
-    /**
-     * 数字人SSE发射器包装器
-     */
-    private static class DigitalHumanSseEmitter extends SseEmitter {
-        private final SseEmitter delegate;
-        private final DigitalHumanSessionVo session;
-        private final DigitalHumanVo digitalHuman;
-        private final String outputType;
-        private final IDigitalHumanMessageService messageService;
-        private final IDigitalHumanSessionService sessionService;
-        private final StringBuilder responseBuilder = new StringBuilder();
 
-        public DigitalHumanSseEmitter(SseEmitter delegate, DigitalHumanSessionVo session, DigitalHumanVo digitalHuman, String outputType,
-                                      IDigitalHumanMessageService messageService, IDigitalHumanSessionService sessionService) {
-            super(delegate.getTimeout());
-            this.delegate = delegate;
-            this.session = session;
-            this.digitalHuman = digitalHuman;
-            this.outputType = outputType;
-            this.messageService = messageService;
-            this.sessionService = sessionService;
-        }
 
-        @Override
-        public void send(Object object) throws IOException {
-            delegate.send(object);
-
-            // 收集AI回复内容
-            if (object instanceof String) {
-                String content = (String) object;
-                if (!content.equals("[DONE]") && !content.startsWith("error:")) {
-                    responseBuilder.append(content);
-                }
-            }
-        }
-
-        @Override
-        public void complete() {
-            try {
-                String aiResponse = responseBuilder.toString();
-                if (StringUtils.isNotBlank(aiResponse)) {
-                    // 保存AI回复消息
-                    saveAiMessage(aiResponse);
-
-                    // 更新会话信息
-                    updateSessionInfo(aiResponse);
-                }
-
-                delegate.complete();
-            } catch (Exception e) {
-                log.error("保存数字人回复失败", e);
-                delegate.completeWithError(e);
-            }
-        }
-
-        @Override
-        public void completeWithError(Throwable ex) {
-            delegate.completeWithError(ex);
-        }
-
-        private void saveAiMessage(String content) {
-            DigitalHumanMessageBo messageBo = new DigitalHumanMessageBo();
-            messageBo.setSessionId(session.getId());
-            messageBo.setUserId(session.getUserId());
-            messageBo.setDigitalHumanId(session.getDigitalHumanId());
-            messageBo.setContent(content);
-            messageBo.setMessageType("1"); // 文本消息
-            messageBo.setRole("assistant");
-
-            // 如果需要语音输出，调用文字转语音服务
-            if ("2".equals(outputType)) {
-                try {
-//                    String audioUrl = convertTextToSpeech(content);
-                    String audioUrl = "";
-
-                    messageBo.setAudioUrl(audioUrl);
-                } catch (Exception e) {
-                    log.error("文字转语音失败", e);
-                    // 文字转语音失败不影响文本消息的保存
-                }
-            }
-
-            messageService.insertByBo(messageBo);
-        }
-
-        private void updateSessionInfo(String lastMessage) {
-            Integer messageCount = messageService.countMessagesBySessionId(session.getId());
-            sessionService.updateSessionInfo(session.getId(), lastMessage, messageCount, null);
-        }
-    }
 
 }

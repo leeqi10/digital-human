@@ -1,4 +1,4 @@
-package org.ruoyi.digital.controller.service.impl;
+package org.ruoyi.digital.service.impl;
 
 import io.reactivex.Single;
 import jakarta.servlet.http.HttpServletRequest;
@@ -11,11 +11,9 @@ import org.ruoyi.common.digital.xfyun.XfyunApi;
 import org.ruoyi.common.digital.xfyun.XfyunApiFactory;
 import org.ruoyi.common.digital.xfyun.entity.XfyunTranscriptionRequest;
 import org.ruoyi.common.digital.xfyun.entity.XfyunTranscriptionResponse;
-import org.ruoyi.common.digital.xfyun.entity.XfyunTtsRequest;
-import org.ruoyi.common.digital.xfyun.entity.XfyunTtsResponse;
 import org.ruoyi.common.satoken.utils.LoginHelper;
-import org.ruoyi.digital.controller.request.DigitalHumanChatRequest;
-import org.ruoyi.digital.controller.service.IDigitalHumanChatService;
+import org.ruoyi.digital.request.DigitalHumanChatRequest;
+import org.ruoyi.digital.service.IDigitalHumanChatService;
 import org.ruoyi.digital.human.domain.bo.DigitalHumanMessageBo;
 import org.ruoyi.digital.human.domain.vo.DigitalHumanSessionVo;
 import org.ruoyi.digital.human.domain.vo.DigitalHumanVo;
@@ -29,13 +27,8 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * 数字人聊天服务实现类

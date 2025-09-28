@@ -1,4 +1,4 @@
-package org.ruoyi.digital.controller.response;
+package org.ruoyi.digital.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;

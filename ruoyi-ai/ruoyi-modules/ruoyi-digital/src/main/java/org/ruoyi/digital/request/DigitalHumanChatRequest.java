@@ -1,4 +1,4 @@
-package org.ruoyi.digital.controller.request;
+package org.ruoyi.digital.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;

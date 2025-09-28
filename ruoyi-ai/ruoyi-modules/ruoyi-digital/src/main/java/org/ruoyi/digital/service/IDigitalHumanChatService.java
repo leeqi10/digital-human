@@ -1,7 +1,7 @@
-package org.ruoyi.digital.controller.service;
+package org.ruoyi.digital.service;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.ruoyi.digital.controller.request.DigitalHumanChatRequest;
+import org.ruoyi.digital.request.DigitalHumanChatRequest;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**

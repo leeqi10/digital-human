@@ -1,5 +1,7 @@
 # AI角色扮演聊天网页 - 项目说明文档-架构设计-运行说明
-
+## 演示视频
+- 演示视频链接：[meeting_01.mp4（会议场景数字人演示）](https://github.com/leeqi10/digital-human/blob/main/demo/meeting_01.mp4)
+- 视频位置：本项目根目录下的 `demo` 文件夹内（路径：`digital-human/demo/meeting_01.mp4`）
 ## 项目概述
 
 本项目基于现有的若依AI数字人平台，开发一个AI角色扮演聊天网页，用户可以搜索并选择感兴趣的角色（如哈利波特、苏格拉底等）进行语音聊天。项目充分利用现有的数字人模块架构，实现多角色AI对话体验。
@@ -353,7 +355,7 @@
 
 ## 8.运行说明
 ### 后端运行说明
-- 可以利用idea打开然后maven加载，运行主类<href url='https://github.com/leeqi10/digital-human/blob/main/ruoyi-ai/ruoyi-admin/src/main/java/org/ruoyi/RuoYiAIApplication.java'>主类github文件</href>
+- 可以利用idea打开然后maven加载，运行主类(主类github文件)[https://github.com/leeqi10/digital-human/blob/main/ruoyi-ai/ruoyi-admin/src/main/java/org/ruoyi/RuoYiAIApplication.java]
 - 也可以利用打包之后利用
 ``` java
 java -jar ruoyi-admin.jar

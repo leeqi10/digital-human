@@ -200,10 +200,17 @@ export interface ChatMessageVo {
   id: number
   sessionId: number
   messageType: 'user' | 'ai'  // 消息类型：用户消息或AI回复
+  role: 'user' | 'assistant'  // 角色：用户或助手
   content: string
   createTime: string
   updateTime?: string
   remark?: string
+  userId?: number
+  digitalHumanId?: number
+  audioUrl?: string
+  audioDuration?: number
+  modelName?: string
+  tokens?: number
 }
 
 export interface ChatMessageQueryParams {

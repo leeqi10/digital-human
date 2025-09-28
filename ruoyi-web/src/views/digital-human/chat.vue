@@ -46,6 +46,8 @@ interface MessageItem {
   content: string
   timestamp: Date
   sessionId?: number
+  isTyping?: boolean // 是否正在输入
+  isError?: boolean // 是否有错误
 }
 
 // 聊天数据
@@ -131,13 +133,23 @@ const loadMessages = async (isLoadMore = false) => {
     const response = await fetchChatMessageList(params)
     
     if (response.code === 200) {
-      const newMessages = response.rows.map((msg: ChatMessageVo) => ({
-        id: msg.id,
-        type: msg.messageType,
-        content: msg.content,
-        timestamp: new Date(msg.createTime),
-        sessionId: msg.sessionId
-      }))
+      const newMessages = response.rows.map((msg: ChatMessageVo) => {
+        const messageType = (msg.role === 'user' ? 'user' : 'ai') as 'user' | 'ai'
+        console.log('消息角色映射:', { 
+          id: msg.id, 
+          role: msg.role, 
+          messageType: msg.messageType, 
+          mappedType: messageType,
+          content: msg.content.substring(0, 20) + '...'
+        })
+        return {
+          id: msg.id,
+          type: messageType,
+          content: msg.content,
+          timestamp: new Date(msg.createTime),
+          sessionId: msg.sessionId
+        }
+      })
       
       if (isLoadMore) {
         // 向上滑动加载历史数据，插入到数组开头
@@ -200,7 +212,8 @@ const handleSend = async () => {
     type: 'ai',
     content: '',
     timestamp: new Date(),
-    sessionId: currentSession.value.id
+    sessionId: currentSession.value.id,
+    isTyping: true
   }
   messages.value.push(aiMessage)
   const aiMessageIndex = messages.value.length - 1
@@ -242,6 +255,8 @@ const handleSend = async () => {
           if (parsed.choices && parsed.choices[0]?.delta?.content) {
             // 更新AI消息内容
             messages.value[aiMessageIndex].content += parsed.choices[0].delta.content
+            // 移除正在输入状态
+            messages.value[aiMessageIndex].isTyping = false
             
             // 滚动到底部
             nextTick(() => {
@@ -252,6 +267,7 @@ const handleSend = async () => {
           // 检查是否完成
           if (parsed.choices && parsed.choices[0]?.finish_reason) {
             isSending.value = false
+            messages.value[aiMessageIndex].isTyping = false
           }
         } catch (error) {
           console.error('解析流式数据失败:', error, data)
@@ -267,12 +283,16 @@ const handleSend = async () => {
       onError: (error) => {
         console.error('聊天请求失败:', error)
         messages.value[aiMessageIndex].content = '抱歉，发生了错误，请重试。'
+        messages.value[aiMessageIndex].isTyping = false
+        messages.value[aiMessageIndex].isError = true
         isSending.value = false
       }
     })
   } catch (error) {
     console.error('发送消息失败:', error)
     messages.value[aiMessageIndex].content = '抱歉，发生了错误，请重试。'
+    messages.value[aiMessageIndex].isTyping = false
+    messages.value[aiMessageIndex].isError = true
     isSending.value = false
   } finally {
     abortController = null
@@ -346,6 +366,28 @@ const suggestedTopics = ref([
 const handleSuggestedTopic = (topic: string) => {
   inputValue.value = topic
   handleSend()
+}
+
+// 格式化消息时间
+const formatMessageTime = (timestamp: Date) => {
+  const now = new Date()
+  const messageTime = new Date(timestamp)
+  const diff = now.getTime() - messageTime.getTime()
+  const minutes = Math.floor(diff / (1000 * 60))
+  const hours = Math.floor(diff / (1000 * 60 * 60))
+  const days = Math.floor(diff / (1000 * 60 * 60 * 24))
+  
+  if (minutes < 1) {
+    return '刚刚'
+  } else if (minutes < 60) {
+    return `${minutes}分钟前`
+  } else if (hours < 24) {
+    return `${hours}小时前`
+  } else if (days < 7) {
+    return `${days}天前`
+  } else {
+    return messageTime.toLocaleDateString()
+  }
 }
 
 const handleSessionSelect = (session: DigitalHumanSessionVo) => {
@@ -504,21 +546,59 @@ onUnmounted(() => {
           <span class="text-xs text-gray-400 dark:text-gray-500">没有更多历史消息了</span>
         </div>
         
-        <div class="p-4 space-y-4">
-          <!-- AI消息 -->
+        <div class="p-4 space-y-6">
+          <!-- 消息列表 -->
           <div 
             v-for="message in messages" 
             :key="message.id"
             class="flex"
             :class="message.type === 'user' ? 'justify-end' : 'justify-start'"
           >
-            <div 
-              class="max-w-xs lg:max-w-md px-4 py-2 rounded-2xl"
-              :class="message.type === 'user' 
-                ? 'bg-blue-500 text-white' 
-                : 'bg-gray-100 dark:bg-gray-700 text-gray-900 dark:text-white'"
-            >
-              {{ message.content }}
+            <!-- 用户消息 -->
+            <div v-if="message.type === 'user'" class="flex items-end space-x-2 max-w-xs lg:max-w-md">
+              <div class="flex flex-col items-end">
+                <div class="bg-blue-500 text-white px-4 py-2 rounded-2xl rounded-br-md shadow-sm">
+                  {{ message.content }}
+                </div>
+                <div class="text-xs text-gray-400 mt-1 mr-1">
+                  {{ formatMessageTime(message.timestamp) }} (用户)
+                </div>
+              </div>
+              <div class="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center text-white text-sm font-medium flex-shrink-0">
+                我
+              </div>
+            </div>
+            
+            <!-- AI消息 -->
+            <div v-else class="flex items-end space-x-2 max-w-xs lg:max-w-md">
+              <div class="w-8 h-8 bg-gray-200 dark:bg-gray-600 rounded-full flex items-center justify-center flex-shrink-0">
+                <n-avatar :src="aiInfo.avatar" size="small" round />
+              </div>
+              <div class="flex flex-col items-start">
+                <div 
+                  class="px-4 py-2 rounded-2xl rounded-bl-md shadow-sm"
+                  :class="message.isError 
+                    ? 'bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400' 
+                    : 'bg-gray-100 dark:bg-gray-700 text-gray-900 dark:text-white'"
+                >
+                  <!-- 正在输入状态 -->
+                  <div v-if="message.isTyping && !message.content" class="flex items-center space-x-1">
+                    <div class="flex space-x-1">
+                      <div class="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
+                      <div class="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style="animation-delay: 0.1s"></div>
+                      <div class="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style="animation-delay: 0.2s"></div>
+                    </div>
+                    <span class="text-sm text-gray-500">AI正在思考...</span>
+                  </div>
+                  <!-- 正常内容或错误内容 -->
+                  <div v-else>
+                    {{ message.content }}
+                  </div>
+                </div>
+                <div class="text-xs text-gray-400 mt-1 ml-1">
+                  {{ formatMessageTime(message.timestamp) }} (AI)
+                </div>
+              </div>
             </div>
           </div>
         </div>

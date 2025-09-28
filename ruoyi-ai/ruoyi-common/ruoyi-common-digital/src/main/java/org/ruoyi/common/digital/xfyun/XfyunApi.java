@@ -4,13 +4,15 @@ import io.reactivex.Single;
 import org.ruoyi.common.digital.xfyun.entity.XfyunConfig;
 import org.ruoyi.common.digital.xfyun.entity.XfyunTranscriptionRequest;
 import org.ruoyi.common.digital.xfyun.entity.XfyunTranscriptionResponse;
+import org.ruoyi.common.digital.xfyun.entity.XfyunTtsRequest;
+import org.ruoyi.common.digital.xfyun.entity.XfyunTtsResponse;
 import org.ruoyi.common.digital.xfyun.websocket.XfyunWebSocketClient;
 
 import java.util.function.Consumer;
 
 /**
  * 讯飞开放平台API接口
- * 仿照OpenAI的对接方式进行实时语音转写
+ * 仿照OpenAI的对接方式进行语音处理
  *
  * @author leeqi
  * @date 2025-09-28
@@ -65,7 +67,6 @@ public interface XfyunApi {
      * @return Single<String[]> 支持的语言
      */
     Single<String[]> getSupportedLanguages();
-
     /**
      * 获取支持的领域列表
      * 类似于OpenAI的模型列表接口

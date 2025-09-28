@@ -359,6 +359,108 @@ export async function sendDigitalChatMessage(
 }
 
 /**
+ * 数字人语音通话接口 - 支持实时语音输入输出
+ * 根据OpenAPI规范：/digital/chat/voice (multipart/form-data)
+ */
+export async function sendDigitalVoiceMessage(
+  data: DigitalChatRequest,
+  audioBlob?: Blob,
+  options?: {
+    signal?: AbortSignal
+    onMessage?: (data: string) => void
+    onAudio?: (audioData: ArrayBuffer) => void
+    onError?: (error: any) => void
+  }
+): Promise<void> {
+  // 动态导入fetchSSE
+  const { fetchSSE } = await import('@/api/sse/fetchsse')
+  
+  // 使用统一的URL处理方式
+  const url = gptGetUrl('/digital/chat/voice')
+  
+  // 构建FormData
+  const formData = new FormData()
+  
+  if (data.sessionId) {
+    formData.append('sessionId', data.sessionId.toString())
+  }
+  formData.append('digitalHumanId', data.digitalHumanId.toString())
+  
+  if (data.content) {
+    formData.append('content', data.content)
+  }
+  
+  formData.append('messageType', data.messageType)
+  
+  if (data.sessionType) {
+    formData.append('sessionType', data.sessionType)
+  }
+  
+  if (audioBlob) {
+    formData.append('audioFile', audioBlob, 'audio.webm')
+  }
+  
+  if (data.model) {
+    formData.append('model', data.model)
+  }
+  
+  if (data.outputType) {
+    formData.append('outputType', data.outputType)
+  }
+  
+  // 使用统一的请求头处理方式（不设置Content-Type，让浏览器自动设置multipart边界）
+  let headers: Record<string, string> = {
+    'Accept': 'text/event-stream'
+  }
+  headers = { ...headers, ...getHeaderAuthorization() }
+  
+  try {
+    await fetchSSE(url, {
+      method: 'POST',
+      headers,
+      signal: options?.signal,
+      onMessage: async (data: string) => {
+        if (data === '[DONE]') {
+          options?.onMessage?.('')
+        } else {
+          try {
+            // 解析流式响应数据
+            const obj = JSON.parse(data)
+            // 处理文本内容
+            const content = obj.choices?.[0]?.delta?.content || obj.choices?.[0]?.delta?.reasoning_content || obj.content || ''
+            if (content) {
+              options?.onMessage?.(content)
+            }
+            // 处理音频数据
+            const audioData = obj.audioData || obj.audio
+            if (audioData) {
+              // 将base64音频数据转换为ArrayBuffer
+              const binaryString = atob(audioData)
+              const bytes = new Uint8Array(binaryString.length)
+              for (let i = 0; i < binaryString.length; i++) {
+                bytes[i] = binaryString.charCodeAt(i)
+              }
+              options?.onAudio?.(bytes.buffer)
+            }
+          } catch {
+            // 如果不是JSON格式，直接传递原始数据
+            options?.onMessage?.(data)
+          }
+        }
+      },
+      onError: (error) => {
+        console.error('数字人语音通话错误:', error)
+        options?.onError?.(error)
+      },
+      body: formData
+    })
+  } catch (error) {
+    console.error('数字人语音通话请求失败:', error)
+    options?.onError?.(error)
+  }
+}
+
+/**
  * 测试数字人聊天接口
  * 用于验证接口是否正常工作
  */
@@ -392,5 +494,44 @@ export async function testDigitalChatMessage(
     console.log('测试完成')
   } catch (error) {
     console.error('测试异常:', error)
+  }
+}
+
+/**
+ * 测试数字人语音通话接口
+ * 用于验证语音通话接口是否正常工作
+ */
+export async function testDigitalVoiceMessage(
+  digitalHumanId: number,
+  audioBlob: Blob,
+  sessionId?: number,
+  model: string = 'deep-seek'
+): Promise<void> {
+  console.log('测试数字人语音通话接口...', { digitalHumanId, audioBlob, model })
+  
+  const testData: DigitalChatRequest = {
+    digitalHumanId,
+    messageType: '2',
+    sessionId,
+    sessionType: '2',
+    model,
+    outputType: '2'
+  }
+  
+  try {
+    await sendDigitalVoiceMessage(testData, audioBlob, {
+      onMessage: (data: string) => {
+        console.log('收到文本消息:', data)
+      },
+      onAudio: (audioData: ArrayBuffer) => {
+        console.log('收到音频数据:', audioData.byteLength, 'bytes')
+      },
+      onError: (error: any) => {
+        console.error('语音通话测试失败:', error)
+      }
+    })
+    console.log('语音通话测试完成')
+  } catch (error) {
+    console.error('语音通话测试异常:', error)
   }
 }

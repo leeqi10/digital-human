@@ -16,6 +16,7 @@ import org.ruoyi.digital.SeeEmitter.DigitalHumanSseEmitter;
 import org.ruoyi.digital.human.domain.vo.DigitalHumanKnowledgeVo;
 import org.ruoyi.digital.human.domain.vo.DigitalHumanMessageVo;
 import org.ruoyi.digital.request.DigitalHumanChatRequest;
+import org.ruoyi.digital.request.DigitalHumanVoiceChatRequest;
 import org.ruoyi.digital.service.IDigitalHumanChatService;
 import org.ruoyi.digital.human.domain.bo.DigitalHumanMessageBo;
 import org.ruoyi.digital.human.domain.vo.DigitalHumanSessionVo;
@@ -123,15 +124,21 @@ public class DigitalHumanChatServiceImpl implements IDigitalHumanChatService {
     }
 
     @Override
-    public SseEmitter voiceChat(DigitalHumanChatRequest request, HttpServletRequest httpRequest) {
+    public SseEmitter voiceChat(DigitalHumanVoiceChatRequest request, HttpServletRequest httpRequest) {
         log.info("数字人实时语音通话请求: {}", request);
         
-        // 设置会话类型为语音通话
-        request.setSessionType("2");
-        // 设置输出类型为文本+语音
-        request.setOutputType("2");
+        // 将语音聊天请求转换为普通聊天请求
+        DigitalHumanChatRequest chatRequest = new DigitalHumanChatRequest();
+        chatRequest.setSessionId(request.getSessionId());
+        chatRequest.setDigitalHumanId(request.getDigitalHumanId());
+        chatRequest.setContent(request.getContent());
+        chatRequest.setMessageType(request.getMessageType());
+        chatRequest.setSessionType("2"); // 语音通话
+        chatRequest.setAudioFile(request.getAudioFile());
+        chatRequest.setModel(request.getModel());
+        chatRequest.setOutputType(request.getOutputType());
         
-        return chat(request, httpRequest);
+        return chat(chatRequest, httpRequest);
     }
 
     /**

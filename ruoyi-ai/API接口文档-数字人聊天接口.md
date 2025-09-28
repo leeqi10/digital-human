@@ -77,6 +77,20 @@ fetch('/digital/chat/voice-upload', {
 
 **功能描述：** 实时语音通话，语音输入语音输出。
 
+**请求格式：** `multipart/form-data`
+
+**请求参数：**
+
+| 参数名 | 类型 | 必填 | 说明 |
+|--------|------|------|------|
+| sessionId | Long | 否 | 会话ID，如果不传则创建新会话 |
+| digitalHumanId | Long | 是 | 数字人ID |
+| content | String | 否 | 消息内容（文本消息时必填） |
+| messageType | String | 是 | 消息类型：1-文本 2-语音 |
+| audioFile | MultipartFile | 否 | 语音文件（语音消息时需要） |
+| model | String | 否 | AI模型名称 |
+| outputType | String | 否 | 输出类型：1-文本 2-文本+语音，默认2 |
+
 #### 请求参数
 
 ```json

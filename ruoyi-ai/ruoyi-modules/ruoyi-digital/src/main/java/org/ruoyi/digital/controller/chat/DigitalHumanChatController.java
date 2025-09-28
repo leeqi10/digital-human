@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ruoyi.common.core.domain.R;
 import org.ruoyi.digital.request.DigitalHumanChatRequest;
+import org.ruoyi.digital.request.DigitalHumanVoiceChatRequest;
 import org.ruoyi.digital.service.IDigitalHumanChatService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.validation.annotation.Validated;
@@ -46,9 +47,9 @@ public class DigitalHumanChatController {
     /**
      * 数字人实时语音通话接口
      */
-    @PostMapping("/voice")
+    @PostMapping(value = "/voice", consumes = "multipart/form-data")
     @Operation(summary = "数字人语音通话", description = "实时语音通话，语音输入语音输出")
-    public SseEmitter voiceChat(@RequestBody @Valid DigitalHumanChatRequest request, HttpServletRequest httpRequest) {
+    public SseEmitter voiceChat(@ModelAttribute @Valid DigitalHumanVoiceChatRequest request, HttpServletRequest httpRequest) {
         log.info("收到数字人语音通话请求: digitalHumanId={}", request.getDigitalHumanId());
         
         return digitalHumanChatService.voiceChat(request, httpRequest);

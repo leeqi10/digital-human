@@ -13,19 +13,16 @@ import {
   Call as CallIcon,
   Mic as MicIcon
 } from '@vicons/ionicons5'
-import { sendDigitalVoiceMessage, type DigitalChatRequest } from '@/api/digitalHuman'
+import { sendDigitalVoiceMessage, getDigitalHumanDetail, type DigitalChatRequest, type DigitalHumanVo } from '@/api/digitalHuman'
+import Recorder from 'js-audio-recorder'
 
 const route = useRoute()
 const router = useRouter()
 const message = useMessage()
 
 // 数字人信息
-const digitalHuman = ref({
-  id: 1,
-  name: '王法老师',
-  avatar: '/src/assets/avatar.jpg',
-  activity: '老师坐在办公室的转椅上,认真地在笔记本电脑上敲击键盘,偶尔抬头看向窗外,表情专注。'
-})
+const digitalHuman = ref<DigitalHumanVo | null>(null)
+const loading = ref(false)
 
 // 通话状态
 const isMuted = ref(true)
@@ -35,12 +32,15 @@ const isConnected = ref(false)
 const sessionId = ref<number | undefined>()
 
 // 音频相关
-let mediaRecorder: MediaRecorder | null = null
-let audioChunks: Blob[] = []
+let recorder: Recorder | null = null
 let audioContext: AudioContext | null = null
 let audioQueue: ArrayBuffer[] = []
 let isPlaying = false
 let abortController: AbortController | null = null
+
+// 录音状态
+const recordingDuration = ref(0)
+const recordingVolume = ref(0)
 
 // 文本显示
 const currentText = ref('')
@@ -72,7 +72,28 @@ const handlePushToTalk = () => {
 }
 
 const handleChat = () => {
-  router.push(`/digital-human/chat/${digitalHuman.value.id}`)
+  if (digitalHuman.value) {
+    router.push(`/digital-human/chat/${digitalHuman.value.id}`)
+  }
+}
+
+// 加载数字人详情
+const loadDigitalHumanDetail = async (id: number) => {
+  try {
+    loading.value = true
+    const response = await getDigitalHumanDetail(id)
+    
+    if (response) {
+      digitalHuman.value = response
+    }
+  } catch (error) {
+    console.error('加载数字人详情失败:', error)
+    message.error('加载数字人详情失败')
+    // 如果加载失败，返回上一页
+    router.back()
+  } finally {
+    loading.value = false
+  }
 }
 
 // 开始录音
@@ -83,53 +104,75 @@ const startRecording = async () => {
   }
 
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ 
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        sampleRate: 16000
-      } 
+    // 创建录音器实例
+    recorder = new Recorder({
+      sampleBits: 16,        // 采样位数
+      sampleRate: 16000,     // 采样率
+      numChannels: 1,        // 声道数
+      compiling: false,      // 是否边录边转换
     })
-    
-    mediaRecorder = new MediaRecorder(stream, {
-      mimeType: 'audio/webm;codecs=opus'
-    })
-    
-    audioChunks = []
-    
-    mediaRecorder.ondataavailable = (event) => {
-      if (event.data.size > 0) {
-        audioChunks.push(event.data)
-      }
+
+    // 监听录音进度
+    recorder.onprogress = (params) => {
+      recordingDuration.value = params.duration
+      recordingVolume.value = params.vol
+      console.log('录音进度:', params)
     }
-    
-    mediaRecorder.onstop = () => {
-      const audioBlob = new Blob(audioChunks, { type: 'audio/webm' })
-      sendAudioMessage(audioBlob)
-      stream.getTracks().forEach(track => track.stop())
-    }
-    
-    mediaRecorder.start(100) // 每100ms收集一次数据
+
+    // 开始录音
+    await recorder.start()
     isRecording.value = true
     isSpeaking.value = false
     
-  } catch (error) {
+    console.log('开始录音...')
+    message.info('开始录音，请说话...')
+    
+  } catch (error: any) {
     console.error('录音失败:', error)
-    message.error('无法访问麦克风，请检查权限设置')
+    
+    if (error.name === 'NotAllowedError') {
+      message.error('麦克风权限被拒绝，请在浏览器设置中允许麦克风访问')
+    } else if (error.name === 'NotFoundError') {
+      message.error('未找到麦克风设备')
+    } else if (error.name === 'NotSupportedError') {
+      message.error('您的浏览器不支持录音功能')
+    } else {
+      message.error('无法访问麦克风，请检查权限设置')
+    }
   }
 }
 
 // 停止录音
 const stopRecording = () => {
-  if (mediaRecorder && mediaRecorder.state === 'recording') {
-    mediaRecorder.stop()
+  if (recorder) {
+    try {
+      recorder.stop()
+      const audioBlob = recorder.getWAVBlob()
+      console.log('录音完成，总大小:', audioBlob.size)
+      
+      if (audioBlob.size > 0) {
+        sendAudioMessage(audioBlob)
+      } else {
+        message.warning('录音时间太短，请重新录音')
+      }
+    } catch (error) {
+      console.error('停止录音失败:', error)
+      message.error('停止录音失败')
+    }
   }
   isRecording.value = false
+  recordingDuration.value = 0
+  recordingVolume.value = 0
 }
 
 // 发送音频消息
 const sendAudioMessage = async (audioBlob: Blob) => {
   try {
+    if (!digitalHuman.value) {
+      message.error('数字人信息不存在')
+      return
+    }
+    
     const requestData: DigitalChatRequest = {
       digitalHumanId: digitalHuman.value.id,
       messageType: '2',
@@ -233,8 +276,14 @@ const stopCall = () => {
     abortController = null
   }
   
-  if (mediaRecorder && mediaRecorder.state === 'recording') {
-    mediaRecorder.stop()
+  if (recorder) {
+    try {
+      recorder.stop()
+      recorder.destroy()
+    } catch (error) {
+      console.error('停止录音器失败:', error)
+    }
+    recorder = null
   }
   
   if (audioContext) {
@@ -244,6 +293,8 @@ const stopCall = () => {
   
   audioQueue = []
   isPlaying = false
+  recordingDuration.value = 0
+  recordingVolume.value = 0
 }
 
 onMounted(async () => {
@@ -252,8 +303,11 @@ onMounted(async () => {
   
   // 获取数字人详情
   if (id) {
-    digitalHuman.value.id = Number(id)
-    // 这里可以调用API获取数字人详情
+    await loadDigitalHumanDetail(Number(id))
+  } else {
+    message.error('数字人ID不存在')
+    router.back()
+    return
   }
   
   // 自动开始通话
@@ -262,35 +316,42 @@ onMounted(async () => {
   
   // 测试语音通话接口（可选）
   // testVoiceChat()
+  
+  // 测试录音功能
+  // testRecording()
 })
 
-// 测试语音通话功能（开发调试用）
-const testVoiceChat = async () => {
-  console.log('测试语音通话功能...')
-  
-  // 创建一个测试音频Blob
-  const testAudioBlob = new Blob(['test audio data'], { type: 'audio/webm' })
+
+// 测试录音功能
+const testRecording = async () => {
+  console.log('测试录音功能...')
   
   try {
-    await sendDigitalVoiceMessage({
-      digitalHumanId: digitalHuman.value.id,
-      messageType: '2',
-      sessionId: sessionId.value,
-      sessionType: '2',
-      outputType: '2'
-    }, testAudioBlob, {
-      onMessage: (text: string) => {
-        console.log('测试收到文本:', text)
-      },
-      onAudio: (audioData: ArrayBuffer) => {
-        console.log('测试收到音频:', audioData.byteLength, 'bytes')
-      },
-      onError: (error: any) => {
-        console.error('测试失败:', error)
-      }
+    // 创建测试录音器
+    const testRecorder = new Recorder({
+      sampleBits: 16,
+      sampleRate: 16000,
+      numChannels: 1,
+      compiling: false,
     })
+
+    testRecorder.onprogress = (params) => {
+      console.log('测试录音进度:', params)
+    }
+
+    await testRecorder.start()
+    console.log('测试录音开始成功')
+    
+    // 3秒后停止
+    setTimeout(() => {
+      testRecorder.stop()
+      const blob = testRecorder.getWAVBlob()
+      console.log('测试录音完成，大小:', blob.size)
+      testRecorder.destroy()
+    }, 3000)
+    
   } catch (error) {
-    console.error('测试异常:', error)
+    console.error('测试录音失败:', error)
   }
 }
 
@@ -301,24 +362,34 @@ onUnmounted(() => {
 
 <template>
   <div class="h-full bg-black text-white flex flex-col">
-    <!-- 头部控制栏 -->
-    <div class="relative flex items-center px-4 py-3 bg-black bg-opacity-50">
-      <button 
-        @click="handleClose"
-        class="w-8 h-8 flex items-center justify-center text-white hover:bg-white hover:bg-opacity-20 rounded-full z-10"
-      >
-        <n-icon><CloseIcon /></n-icon>
-      </button>
-      
-      <h1 class="absolute left-1/2 transform -translate-x-1/2 text-lg font-medium">{{ digitalHuman.name }}</h1>
+    <!-- 加载状态 -->
+    <div v-if="loading" class="h-full flex items-center justify-center">
+      <div class="text-center">
+        <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto mb-4"></div>
+        <p class="text-white text-opacity-70">加载数字人信息中...</p>
+      </div>
     </div>
+    
+    <!-- 主要内容 -->
+    <div v-else-if="digitalHuman" class="h-full flex flex-col">
+      <!-- 头部控制栏 -->
+      <div class="relative flex items-center px-4 py-3 bg-black bg-opacity-50">
+        <button 
+          @click="handleClose"
+          class="w-8 h-8 flex items-center justify-center text-white hover:bg-white hover:bg-opacity-20 rounded-full z-10"
+        >
+          <n-icon><CloseIcon /></n-icon>
+        </button>
+        
+        <h1 class="absolute left-1/2 transform -translate-x-1/2 text-lg font-medium">{{ digitalHuman.name }}</h1>
+      </div>
 
     <!-- 主要内容区域 -->
     <div class="flex-1 flex flex-col items-center justify-center px-4">
       <!-- 数字人头像 -->
       <div class="mb-6 relative">
         <n-avatar 
-          :src="digitalHuman.avatar" 
+          :src="digitalHuman.avatar || '/src/assets/avatar.jpg'" 
           :size="120" 
           round
           class="border-4 border-white border-opacity-30 transition-all duration-300"
@@ -339,6 +410,9 @@ onUnmounted(() => {
         <p class="text-sm text-white text-opacity-70">
           {{ isConnected ? '通话中' : '连接中...' }}
         </p>
+        <p v-if="digitalHuman.description" class="text-xs text-white text-opacity-60 mt-1">
+          {{ digitalHuman.description }}
+        </p>
       </div>
 
       <!-- 实时文本显示 -->
@@ -355,7 +429,7 @@ onUnmounted(() => {
       <!-- 活动描述 -->
       <div v-else class="text-center mb-8 max-w-md">
         <p class="text-white text-opacity-90 leading-relaxed">
-          {{ digitalHuman.activity }}
+          {{ digitalHuman.systemPrompt || '正在等待您的语音输入...' }}
         </p>
       </div>
 
@@ -431,16 +505,39 @@ onUnmounted(() => {
       <!-- 状态提示 -->
       <div class="mt-4 text-center">
         <p class="text-xs text-white text-opacity-60">
-          {{ isRecording ? '正在录音...' : isSpeaking ? '数字人正在说话...' : isReceivingText ? '正在接收回复...' : '点击按钮开始对话' }}
+          {{ isRecording ? `正在录音... ${recordingDuration.toFixed(1)}s` : isSpeaking ? '数字人正在说话...' : isReceivingText ? '正在接收回复...' : '点击按钮开始对话' }}
         </p>
+        <!-- 录音音量指示器 -->
+        <div v-if="isRecording" class="mt-2 flex justify-center">
+          <div class="w-32 h-2 bg-white bg-opacity-20 rounded-full overflow-hidden">
+            <div 
+              class="h-full bg-green-500 transition-all duration-100"
+              :style="{ width: `${Math.min(recordingVolume * 2, 100)}%` }"
+            ></div>
+          </div>
+        </div>
       </div>
     </div>
 
-    <!-- 底部声明 -->
-    <div class="px-4 pb-4 text-center">
-      <p class="text-xs text-white text-opacity-60">
-        对话为AI情景模拟,非真实场景
-      </p>
+      <!-- 底部声明 -->
+      <div class="px-4 pb-4 text-center">
+        <p class="text-xs text-white text-opacity-60">
+          对话为AI情景模拟,非真实场景
+        </p>
+      </div>
+    </div>
+    
+    <!-- 错误状态 -->
+    <div v-else class="h-full flex items-center justify-center">
+      <div class="text-center">
+        <p class="text-white text-opacity-70">数字人信息加载失败</p>
+        <button 
+          @click="router.back()"
+          class="mt-4 px-4 py-2 bg-white bg-opacity-20 rounded-lg hover:bg-opacity-30 transition-all"
+        >
+          返回
+        </button>
+      </div>
     </div>
   </div>
 </template>

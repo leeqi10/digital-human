@@ -61,6 +61,13 @@ const handleChatPreview = () => {
   }
 }
 
+const handleVoiceCall = () => {
+  if (digitalHuman.value) {
+    // 跳转到语音通话界面
+    router.push(`/digital-human/call/${digitalHuman.value.id}`)
+  }
+}
+
 const handleFeatureClick = (feature: string) => {
   console.log('点击功能:', feature)
   // 可以根据不同功能跳转到不同页面
@@ -199,13 +206,22 @@ onMounted(() => {
                   </div>
                 </div>
                 
-                <n-button 
-                  type="primary" 
-                  size="medium"
-                  @click="handleChatPreview"
-                >
-                  对话预览
-                </n-button>
+                <div class="flex space-x-3">
+                  <n-button 
+                    type="primary" 
+                    size="medium"
+                    @click="handleChatPreview"
+                  >
+                    文字聊天
+                  </n-button>
+                  <n-button 
+                    type="info" 
+                    size="medium"
+                    @click="handleVoiceCall"
+                  >
+                    语音通话
+                  </n-button>
+                </div>
               </div>
             </div>
           </div>

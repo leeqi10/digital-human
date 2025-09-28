@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ruoyi.chat.service.chat.ISseService;
+import org.ruoyi.chat.service.chat.impl.DeepSeekChatImpl;
 import org.ruoyi.common.chat.entity.chat.Message;
 import org.ruoyi.common.chat.request.ChatRequest;
 import org.ruoyi.common.core.utils.StringUtils;
@@ -59,6 +60,8 @@ public class DigitalHumanChatServiceImpl implements IDigitalHumanChatService {
     private XfyunTextToSpeechService textToSpeechService;
     @Autowired
     private ISseService sseService;
+    @Autowired
+    private DeepSeekChatImpl chatService;
 
     @Value("${ruoyi.profile:/tmp/ruoyi-uploads}")
     private String uploadPath;
@@ -103,8 +106,9 @@ public class DigitalHumanChatServiceImpl implements IDigitalHumanChatService {
             SseEmitter sseEmitter = sseService.sseChat(chatRequest, httpRequest);
 
             // 包装SSE发射器以保存消息和更新会话
-            return wrapSseEmitterForDigitalHuman(sseEmitter, session, digitalHuman, request.getOutputType());
-            
+            wrapSseEmitterForDigitalHuman(sseEmitter, session, digitalHuman, request.getOutputType());
+            return chatService.chat(chatRequest, sseEmitter);
+
         } catch (Exception e) {
             log.error("数字人聊天失败", e);
             SseEmitter errorEmitter = new SseEmitter();

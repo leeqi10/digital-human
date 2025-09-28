@@ -28,7 +28,7 @@ public class DeepSeekChatImpl  implements IChatService {
 
     @Override
     public SseEmitter chat(ChatRequest chatRequest, SseEmitter emitter) {
-        ChatModelVo chatModelVo = chatModelService.selectModelByName(chatRequest.getModel());
+        ChatModelVo chatModelVo = chatModelService.selectModelByName("deepseek-reasoner");
         StreamingChatModel chatModel = OpenAiStreamingChatModel.builder()
                 .baseUrl(chatModelVo.getApiHost())
                 .apiKey(chatModelVo.getApiKey())
@@ -45,7 +45,6 @@ public class DeepSeekChatImpl  implements IChatService {
                 public void onPartialResponse(String partialResponse) {
                     emitter.send(partialResponse);
                     log.info("收到消息片段: {}", partialResponse);
-                    System.out.print(partialResponse);
                 }
 
                 @Override

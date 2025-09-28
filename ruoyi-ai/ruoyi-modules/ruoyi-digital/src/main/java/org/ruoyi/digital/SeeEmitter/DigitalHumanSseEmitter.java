@@ -44,11 +44,8 @@ public   class DigitalHumanSseEmitter extends SseEmitter {
         delegate.send(object);
 
         // 收集AI回复内容
-        if (object instanceof String) {
-            String content = (String) object;
-            if (!content.equals("[DONE]") && !content.startsWith("error:")) {
-                responseBuilder.append(content);
-            }
+        if (object instanceof String content) {
+            responseBuilder.append(content);
         }
     }
 

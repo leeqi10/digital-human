@@ -119,7 +119,7 @@ public class SseServiceImpl implements ISseService {
                 chatCostService.saveMessage(chatRequest);
             }
             // 自动选择模型并获取对应的聊天服务
-            IChatService chatService = autoSelectModelAndGetService(chatRequest);
+//            IChatService chatService = autoSelectModelAndGetService(chatRequest);
 
             // 用户消息只保存不计费，AI回复由BillingChatServiceProxy自动处理计费
             // chatCostService.publishBillingEvent(chatRequest); // 用户输入不计费
@@ -145,8 +145,8 @@ public class SseServiceImpl implements ISseService {
                         }
                 );
             } else {
-                // 不重试不降级，直接调用
-                chatService.chat(chatRequest, sseEmitter);
+//                // 不重试不降级，直接调用
+//                chatService.chat(chatRequest, sseEmitter);
             }
         } catch (Exception e) {
             log.error(e.getMessage(), e);

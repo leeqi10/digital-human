@@ -9,7 +9,11 @@ import {
   NInput,
   NDrawer,
   NDrawerContent,
-  NSpin
+  NSpin,
+  NSelect,
+  NModal,
+  NTag,
+  NTooltip
 } from 'naive-ui'
 import { 
   Call as CallIcon,
@@ -18,9 +22,19 @@ import {
   Menu as MenuIcon
 } from '@vicons/ionicons5'
 import { ChatSessionList } from '@/components/DigitalHuman'
-import type { ChatSessionVo, ChatMessageVo, WebSocketMessage } from '@/api/digitalHuman'
-import { getChatMessageList as fetchChatMessageList } from '@/api/digitalHuman'
-import { wsManager } from '@/utils/websocket'
+import type { 
+  ChatSessionVo, 
+  ChatMessageVo, 
+  // WebSocketMessage, // 预留给WebSocket实现
+  DigitalChatRequest, 
+  DigitalChatResponse 
+} from '@/api/digitalHuman'
+import { 
+  getChatMessageList as fetchChatMessageList, 
+  sendDigitalChatMessage 
+} from '@/api/digitalHuman'
+import { modelList } from '@/api/model'
+// import { wsManager } from '@/utils/websocket' // 暂时注释，等WebSocket实现后再启用
 
 const route = useRoute()
 const router = useRouter()
@@ -58,6 +72,46 @@ const isRecording = ref(false)
 const isVoiceMode = ref(false)
 const showSessionDrawer = ref(false)
 const currentSession = ref<ChatSessionVo | null>(null)
+const isSending = ref(false) // 发送消息状态
+let abortController: AbortController | null = null // 用于取消请求
+
+// 模型选择相关状态
+const showModelModal = ref(false)
+const selectedModel = ref('deep-seek')
+const modelOptions = ref<Array<{label: string, value: string}>>([])
+const loadingModels = ref(false)
+
+// 加载模型列表
+const loadModelList = async () => {
+  try {
+    loadingModels.value = true
+    const response = await modelList()
+    if (response && response.data) {
+      modelOptions.value = response.data.map((model: any) => ({
+        label: model.modelName || model.name || model.value,
+        value: model.modelValue || model.value || model.name
+      }))
+    }
+  } catch (error) {
+    console.error('加载模型列表失败:', error)
+  } finally {
+    loadingModels.value = false
+  }
+}
+
+// 切换模型选择弹窗
+const toggleModelModal = () => {
+  showModelModal.value = !showModelModal.value
+  if (showModelModal.value && modelOptions.value.length === 0) {
+    loadModelList()
+  }
+}
+
+// 选择模型
+const handleModelSelect = (modelValue: string) => {
+  selectedModel.value = modelValue
+  showModelModal.value = false
+}
 
 // 加载消息列表
 const loadMessages = async (isLoadMore = false) => {
@@ -106,44 +160,132 @@ const loadMessages = async (isLoadMore = false) => {
 }
 
 const handleSend = async () => {
-  if (inputValue.value.trim()) {
-    const userMessage: MessageItem = {
-      id: Date.now(),
-      type: 'user',
-      content: inputValue.value,
-      timestamp: new Date(),
-      sessionId: currentSession.value?.id
+  console.log('handleSend 被调用', {
+    inputValue: inputValue.value,
+    isSending: isSending.value,
+    currentSession: currentSession.value
+  })
+  
+  if (!inputValue.value.trim() || isSending.value) {
+    console.log('发送被阻止：输入为空或正在发送中')
+    return
+  }
+  
+  // 如果没有当前会话，先创建一个临时会话
+  if (!currentSession.value?.id) {
+    console.warn('当前没有会话，需要先选择或创建会话')
+    return
+  }
+
+  const userContent = inputValue.value.trim()
+  const userMessage: MessageItem = {
+    id: Date.now(),
+    type: 'user',
+    content: userContent,
+    timestamp: new Date(),
+    sessionId: currentSession.value.id
+  }
+  
+  messages.value.push(userMessage)
+  inputValue.value = ''
+  isSending.value = true
+  
+  // 滚动到底部
+  await nextTick()
+  scrollToBottom()
+  
+  // 创建AI消息占位符
+  const aiMessage: MessageItem = {
+    id: Date.now() + 1,
+    type: 'ai',
+    content: '',
+    timestamp: new Date(),
+    sessionId: currentSession.value.id
+  }
+  messages.value.push(aiMessage)
+  const aiMessageIndex = messages.value.length - 1
+  
+  try {
+    // 创建新的AbortController
+    abortController = new AbortController()
+    
+    // 构建聊天请求 - 根据新的OpenAPI规范
+    const chatRequest: DigitalChatRequest = {
+      sessionId: currentSession.value.id,
+      digitalHumanId: Number(route.params.id), // 从路由参数获取数字人ID
+      content: userContent,
+      messageType: '1', // 文本消息
+      sessionType: '1', // 文字聊天
+      model: selectedModel.value, // 使用选择的模型
+      outputType: '1' // 文本输出
     }
     
-    messages.value.push(userMessage)
-    inputValue.value = ''
-    
-    // 滚动到底部
-    await nextTick()
-    scrollToBottom()
-    
-    // TODO: 这里后续会替换为WebSocket发送消息
-    // 使用WebSocket发送消息（预留，目前注释）
-    // if (wsManager.isConnected) {
-    //   wsManager.sendMessage(userMessage.content, 'user')
-    // }
-    
-    // 目前先模拟AI回复，后续WebSocket会自动处理AI回复
-    setTimeout(() => {
-      const aiMessage: MessageItem = {
-        id: Date.now() + 1,
-        type: 'ai',
-        content: '我理解您的问题，让我为您详细解答...',
-        timestamp: new Date(),
-        sessionId: currentSession.value?.id
+    // 发送流式聊天请求
+    await sendDigitalChatMessage(chatRequest, {
+      signal: abortController.signal,
+      onMessage: (data: string) => {
+        try {
+          // 处理SSE数据流
+          if (data.trim() === '[DONE]') {
+            isSending.value = false
+            return
+          }
+          
+          // 处理data: 前缀
+          const cleanData = data.replace(/^data:\s*/, '').trim()
+          if (!cleanData || cleanData === '[DONE]') {
+            isSending.value = false
+            return
+          }
+          
+          const parsed: DigitalChatResponse = JSON.parse(cleanData)
+          if (parsed.choices && parsed.choices[0]?.delta?.content) {
+            // 更新AI消息内容
+            messages.value[aiMessageIndex].content += parsed.choices[0].delta.content
+            
+            // 滚动到底部
+            nextTick(() => {
+              scrollToBottom()
+            })
+          }
+          
+          // 检查是否完成
+          if (parsed.choices && parsed.choices[0]?.finish_reason) {
+            isSending.value = false
+          }
+        } catch (error) {
+          console.error('解析流式数据失败:', error, data)
+          // 如果不是JSON数据，可能是普通文本，直接添加
+          if (data && !data.startsWith('data:') && !data.includes('{')) {
+            messages.value[aiMessageIndex].content += data
+            nextTick(() => {
+              scrollToBottom()
+            })
+          }
+        }
+      },
+      onError: (error) => {
+        console.error('聊天请求失败:', error)
+        messages.value[aiMessageIndex].content = '抱歉，发生了错误，请重试。'
+        isSending.value = false
       }
-      messages.value.push(aiMessage)
-      
-      nextTick(() => {
-        scrollToBottom()
-      })
-    }, 1000)
+    })
+  } catch (error) {
+    console.error('发送消息失败:', error)
+    messages.value[aiMessageIndex].content = '抱歉，发生了错误，请重试。'
+    isSending.value = false
+  } finally {
+    abortController = null
   }
+}
+
+// 停止发送
+const handleStop = () => {
+  if (abortController) {
+    abortController.abort()
+    abortController = null
+  }
+  isSending.value = false
 }
 
 // 滚动到底部
@@ -207,8 +349,12 @@ const handleSuggestedTopic = (topic: string) => {
 }
 
 const handleSessionSelect = (session: ChatSessionVo) => {
-  // 清理旧的WebSocket连接
-  cleanupWebSocket()
+  // 清理旧的连接状态
+  if (abortController) {
+    abortController.abort()
+    abortController = null
+  }
+  isSending.value = false
   
   currentSession.value = session
   showSessionDrawer.value = false
@@ -220,68 +366,63 @@ const handleSessionSelect = (session: ChatSessionVo) => {
   
   // 加载选中会话的消息记录
   loadMessages()
-  
-  // 初始化新的WebSocket连接（预留）
-  // initWebSocket()
 }
 
 const toggleSessionDrawer = () => {
   showSessionDrawer.value = !showSessionDrawer.value
 }
 
-// WebSocket消息处理
-const handleWebSocketMessage = (message: WebSocketMessage) => {
-  if (message.type === 'message' && message.sessionId === currentSession.value?.id) {
-    const newMessage: MessageItem = {
-      id: message.messageId || Date.now(),
-      type: message.messageType || 'ai',
-      content: message.content,
-      timestamp: new Date(message.timestamp),
-      sessionId: message.sessionId
-    }
-    
-    messages.value.push(newMessage)
-    
-    // 滚动到底部
-    nextTick(() => {
-      scrollToBottom()
-    })
-  }
-}
+// WebSocket相关功能预留，等后端WebSocket实现后启用
+// const handleWebSocketMessage = (message: WebSocketMessage) => {
+//   if (message.type === 'message' && message.sessionId === currentSession.value?.id) {
+//     const newMessage: MessageItem = {
+//       id: message.messageId || Date.now(),
+//       type: message.messageType || 'ai',
+//       content: message.content,
+//       timestamp: new Date(message.timestamp),
+//       sessionId: message.sessionId
+//     }
+//     
+//     messages.value.push(newMessage)
+//     
+//     // 滚动到底部
+//     nextTick(() => {
+//       scrollToBottom()
+//     })
+//   }
+// }
 
-// 初始化WebSocket连接（预留给后端WebSocket实现）
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const initWebSocket = () => {
-  if (currentSession.value?.id) {
-    // 设置消息处理器
-    wsManager.onMessage(handleWebSocketMessage)
-    
-    // 连接WebSocket
-    wsManager.connect(currentSession.value.id)
-  }
-}
-
-// 清理WebSocket连接
-const cleanupWebSocket = () => {
-  wsManager.offMessage(handleWebSocketMessage)
-  wsManager.disconnect()
-}
-
-onMounted(() => {
+onMounted(async () => {
   const id = route.params.id
   console.log('加载聊天界面:', id)
+  
+  // 如果没有当前会话，创建一个临时会话用于聊天
+  if (!currentSession.value?.id) {
+    // 创建一个临时会话对象，用于聊天功能
+    currentSession.value = {
+      id: Date.now(), // 使用时间戳作为临时ID
+      userId: 1, // 这里应该从用户store获取
+      sessionTitle: `与${aiInfo.value.name}的对话`,
+      sessionContent: '',
+      createTime: new Date().toISOString(),
+      conversationId: `temp_${Date.now()}`
+    }
+    console.log('创建临时会话:', currentSession.value)
+  }
   
   // 如果有当前会话，则加载消息
   if (currentSession.value?.id) {
     loadMessages()
-    // 初始化WebSocket连接（预留）
-    // initWebSocket()
   }
 })
 
-// 组件卸载时清理WebSocket连接
+// 组件卸载时清理连接
 onUnmounted(() => {
-  cleanupWebSocket()
+  if (abortController) {
+    abortController.abort()
+    abortController = null
+  }
+  isSending.value = false
 })
 </script>
 
@@ -307,6 +448,22 @@ onUnmounted(() => {
         </div>
         
         <div class="flex items-center space-x-2">
+          <!-- 模型选择按钮 -->
+          <n-tooltip trigger="hover">
+            <template #trigger>
+              <n-button quaternary circle @click="toggleModelModal">
+                <template #icon>
+                  <n-icon>
+                    <svg viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+                    </svg>
+                  </n-icon>
+                </template>
+              </n-button>
+            </template>
+            <span>选择模型</span>
+          </n-tooltip>
+          
           <n-button quaternary circle @click="toggleSessionDrawer">
             <template #icon>
               <n-icon><MenuIcon /></n-icon>
@@ -376,6 +533,19 @@ onUnmounted(() => {
 
     <!-- 输入区域 -->
     <div class="px-4 pb-4 pt-3 border-t border-gray-200 dark:border-gray-700">
+      <!-- 当前模型显示 -->
+      <div class="flex items-center justify-between mb-2">
+        <div class="text-xs text-gray-500 dark:text-gray-400">
+          当前模型: 
+          <n-tag size="small" type="info" @click="toggleModelModal" style="cursor: pointer;">
+            {{ selectedModel }}
+          </n-tag>
+        </div>
+        <!-- 调试信息 -->
+        <div class="text-xs text-gray-400" v-if="!currentSession?.id">
+          调试：当前会话ID为空，发送按钮将被禁用
+        </div>
+      </div>
       <div class="flex items-center space-x-3">
         <!-- 语音按钮 -->
         <button 
@@ -416,17 +586,30 @@ onUnmounted(() => {
           </div>
         </div>
         
-        <!-- 发送按钮 -->
+        <!-- 发送/停止按钮 -->
         <button 
-          v-if="!isVoiceMode"
+          v-if="!isVoiceMode && !isSending"
           @click="handleSend"
-          :disabled="!inputValue.trim()"
-          :class="inputValue.trim() 
+          :disabled="!inputValue.trim() || !currentSession?.id"
+          :class="(inputValue.trim() && currentSession?.id)
             ? 'bg-blue-500 text-white hover:bg-blue-600' 
             : 'bg-gray-200 dark:bg-gray-700 text-gray-400 dark:text-gray-500'"
           class="w-10 h-10 flex items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed"
         >
           <n-icon size="18"><SendIcon /></n-icon>
+        </button>
+        
+        <!-- 停止按钮 -->
+        <button 
+          v-if="!isVoiceMode && isSending"
+          @click="handleStop"
+          class="w-10 h-10 flex items-center justify-center rounded-full bg-red-500 text-white hover:bg-red-600 transition-colors"
+        >
+          <n-icon size="18">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <rect x="6" y="6" width="12" height="12" rx="1"/>
+            </svg>
+          </n-icon>
         </button>
         
         <!-- 语音模式下的返回文字输入按钮 -->
@@ -460,6 +643,36 @@ onUnmounted(() => {
         />
       </n-drawer-content>
     </n-drawer>
+
+    <!-- 模型选择弹窗 -->
+    <n-modal
+      v-model:show="showModelModal"
+      preset="card"
+      title="选择AI模型"
+      class="!max-w-[500px]"
+      @close="showModelModal = false"
+    >
+      <div class="space-y-4">
+        <div class="text-sm text-gray-600 dark:text-gray-400">
+          选择要使用的AI模型，不同模型有不同的能力和特点
+        </div>
+        
+        <n-select
+          v-model:value="selectedModel"
+          :options="modelOptions"
+          :loading="loadingModels"
+          placeholder="请选择模型"
+          filterable
+          clearable
+          @update:value="handleModelSelect"
+        />
+        
+        <div class="flex justify-end space-x-2">
+          <n-button @click="showModelModal = false">取消</n-button>
+          <n-button type="primary" @click="handleModelSelect(selectedModel)">确定</n-button>
+        </div>
+      </div>
+    </n-modal>
   </div>
 </template>
 

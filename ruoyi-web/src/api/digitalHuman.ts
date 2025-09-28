@@ -1,4 +1,5 @@
 import request from '@/utils/request/req'
+import { gptGetUrl, getHeaderAuthorization } from './openapi'
 
 // 数字人查询参数接口
 export interface DigitalHumanQueryParams {
@@ -219,4 +220,139 @@ export interface WebSocketManager {
   onMessage(handler: WebSocketMessageHandler): void
   onError(handler: (error: Event) => void): void
   onClose(handler: () => void): void
+}
+
+// 数字人聊天请求接口 - 根据OpenAPI规范更新
+export interface DigitalChatRequest {
+  sessionId?: number  // 会话ID（可选，如果不传则创建新会话）
+  digitalHumanId: number  // 数字人ID（必填）
+  content?: string  // 消息内容（文本消息时必填）
+  messageType: '1' | '2'  // 消息类型：1-文本 2-语音
+  sessionType?: '1' | '2'  // 会话类型：1-文字聊天 2-语音通话，默认'1'
+  audioFile?: string  // 语音文件（语音消息时需要）
+  model?: string  // 使用的AI模型（可选）
+  outputType?: '1' | '2'  // 输出类型：1-文本 2-文本+语音，默认'1'
+}
+
+// 数字人聊天响应接口
+export interface DigitalChatResponse {
+  id: string
+  object: string
+  created: number
+  model: string
+  choices: Array<{
+    index: number
+    delta: {
+      role?: string
+      content?: string
+    }
+    finish_reason?: string
+  }>
+}
+
+/**
+ * 数字人聊天发送接口 - 支持流式返回
+ * 根据OpenAPI规范实现，支持文本和语音输入
+ */
+export async function sendDigitalChatMessage(
+  data: DigitalChatRequest,
+  options?: {
+    signal?: AbortSignal
+    onMessage?: (data: string) => void
+    onError?: (error: any) => void
+  }
+): Promise<void> {
+  // 动态导入fetchSSE
+  const { fetchSSE } = await import('@/api/sse/fetchsse')
+  
+  // 使用统一的URL处理方式
+  const url = gptGetUrl('/digital/chat/send')
+  
+  // 使用统一的请求头处理方式
+  let headers = {
+    'Content-Type': 'application/json;charset=UTF-8',
+    'Accept': 'text/event-stream'
+  }
+  headers = { ...headers, ...getHeaderAuthorization() }
+  
+  // 构建符合OpenAPI规范的请求数据
+  const requestData = {
+    sessionId: data.sessionId,
+    digitalHumanId: data.digitalHumanId,
+    content: data.content,
+    messageType: data.messageType,
+    sessionType: data.sessionType || '1',  // 默认文字聊天
+    audioFile: data.audioFile,
+    model: data.model,
+    outputType: data.outputType || '1'  // 默认文本输出
+  }
+  
+  try {
+    await fetchSSE(url, {
+      method: 'POST',
+      headers,
+      signal: options?.signal,
+      onMessage: async (data: string) => {
+        if (data === '[DONE]') {
+          options?.onMessage?.('')
+        } else {
+          try {
+            // 解析流式响应数据
+            const obj = JSON.parse(data)
+            // 根据OpenAPI规范，响应是SseEmitter，需要解析实际的流式数据
+            const content = obj.choices?.[0]?.delta?.content || obj.choices?.[0]?.delta?.reasoning_content || obj.content || ''
+            options?.onMessage?.(content)
+          } catch {
+            // 如果不是JSON格式，直接传递原始数据
+            options?.onMessage?.(data)
+          }
+        }
+      },
+      onError: (error) => {
+        console.error('数字人聊天错误:', error)
+        options?.onError?.(error)
+      },
+      body: JSON.stringify(requestData)
+    })
+  } catch (error) {
+    console.error('数字人聊天请求失败:', error)
+    options?.onError?.(error)
+  }
+}
+
+/**
+ * 测试数字人聊天接口
+ * 用于验证接口是否正常工作
+ */
+export async function testDigitalChatMessage(
+  digitalHumanId: number,
+  content: string,
+  sessionId?: number,
+  model: string = 'deep-seek'
+): Promise<void> {
+  console.log('测试数字人聊天接口...', { digitalHumanId, content, model })
+  
+  const testData: DigitalChatRequest = {
+    digitalHumanId,
+    content,
+    messageType: '1',
+    sessionId,
+    sessionType: '1',
+    model,
+    outputType: '1'
+  }
+  
+  try {
+    await sendDigitalChatMessage(testData, {
+      onMessage: (data: string) => {
+        console.log('收到消息:', data)
+      },
+      onError: (error: any) => {
+        console.error('测试失败:', error)
+      }
+    })
+    console.log('测试完成')
+  } catch (error) {
+    console.error('测试异常:', error)
+  }
 }

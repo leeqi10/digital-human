@@ -122,31 +122,62 @@ export function updateDigitalVoice(data: VoiceUpdateReq): Promise<any> {
   })
 }
 
-// 会话相关接口
-export interface ChatSessionVo {
+// 数字人会话相关接口 - 根据OpenAPI规范更新
+export interface DigitalHumanSessionVo {
   id: number
   userId: number
-  sessionTitle: string
-  sessionContent: string
-  remark?: string
+  digitalHumanId: number
+  digitalHumanName: string
+  digitalHumanAvatar: string
+  sessionType: string  // 会话类型(1-文字聊天 2-语音通话)
+  title: string  // 会话标题
+  lastMessage: string  // 最后一条消息
+  messageCount: number  // 消息数量
+  duration: number  // 通话时长(秒)
+  status: string  // 状态(0-结束 1-进行中)
   createTime: string
-  conversationId: string
+  updateTime: string
 }
 
-export interface ChatSessionQueryParams {
-  pageNum?: number
-  pageSize?: number
+export interface DigitalHumanSessionQueryParams {
+  createDept?: number
+  createBy?: number
+  createTime?: string
+  updateBy?: number
+  updateTime?: string
+  params?: any
+  id?: number
   userId?: number
-  sessionTitle?: string
-  conversationId?: string
-  orderByColumn?: string
-  isAsc?: string
+  digitalHumanId?: number
+  sessionType?: string
+  title?: string
+  lastMessage?: string
+  messageCount?: number
+  duration?: number
+  status?: string
+}
+
+// 保持向后兼容的别名
+export type ChatSessionVo = DigitalHumanSessionVo
+export type ChatSessionQueryParams = DigitalHumanSessionQueryParams
+
+/**
+ * 查询数字人会话信息列表（不分页）
+ * 根据OpenAPI规范：/digital/session/all
+ */
+export function getDigitalHumanSessionList(params?: DigitalHumanSessionQueryParams): Promise<DigitalHumanSessionVo[]> {
+  return request({
+    url: '/digital/session/all',
+    method: 'get',
+    params
+  })
 }
 
 /**
- * 查询会话管理列表
+ * 查询会话管理列表 - 保持向后兼容
+ * @deprecated 请使用 getDigitalHumanSessionList
  */
-export function getChatSessionList(params: ChatSessionQueryParams): Promise<TableDataInfo<ChatSessionVo>> {
+export function getChatSessionList(params: DigitalHumanSessionQueryParams): Promise<TableDataInfo<DigitalHumanSessionVo>> {
   return request({
     url: '/system/session/list',
     method: 'get',
@@ -157,7 +188,7 @@ export function getChatSessionList(params: ChatSessionQueryParams): Promise<Tabl
 /**
  * 获取会话管理详细信息
  */
-export function getChatSessionDetail(id: number): Promise<ChatSessionVo> {
+export function getChatSessionDetail(id: number): Promise<DigitalHumanSessionVo> {
   return request({
     url: `/system/session/${id}`,
     method: 'get'

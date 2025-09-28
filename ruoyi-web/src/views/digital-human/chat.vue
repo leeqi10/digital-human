@@ -23,7 +23,7 @@ import {
 } from '@vicons/ionicons5'
 import { ChatSessionList } from '@/components/DigitalHuman'
 import type { 
-  ChatSessionVo, 
+  DigitalHumanSessionVo,
   ChatMessageVo, 
   // WebSocketMessage, // 预留给WebSocket实现
   DigitalChatRequest, 
@@ -71,7 +71,7 @@ const inputValue = ref('')
 const isRecording = ref(false)
 const isVoiceMode = ref(false)
 const showSessionDrawer = ref(false)
-const currentSession = ref<ChatSessionVo | null>(null)
+const currentSession = ref<DigitalHumanSessionVo | null>(null)
 const isSending = ref(false) // 发送消息状态
 let abortController: AbortController | null = null // 用于取消请求
 
@@ -348,7 +348,9 @@ const handleSuggestedTopic = (topic: string) => {
   handleSend()
 }
 
-const handleSessionSelect = (session: ChatSessionVo) => {
+const handleSessionSelect = (session: DigitalHumanSessionVo) => {
+  console.log('选择会话:', session)
+  
   // 清理旧的连接状态
   if (abortController) {
     abortController.abort()
@@ -402,10 +404,17 @@ onMounted(async () => {
     currentSession.value = {
       id: Date.now(), // 使用时间戳作为临时ID
       userId: 1, // 这里应该从用户store获取
-      sessionTitle: `与${aiInfo.value.name}的对话`,
-      sessionContent: '',
+      digitalHumanId: Number(route.params.id),
+      digitalHumanName: aiInfo.value.name,
+      digitalHumanAvatar: aiInfo.value.avatar,
+      sessionType: '1', // 文字聊天
+      title: `与${aiInfo.value.name}的对话`,
+      lastMessage: '',
+      messageCount: 0,
+      duration: 0,
+      status: '1', // 进行中
       createTime: new Date().toISOString(),
-      conversationId: `temp_${Date.now()}`
+      updateTime: new Date().toISOString()
     }
     console.log('创建临时会话:', currentSession.value)
   }
@@ -441,7 +450,7 @@ onUnmounted(() => {
           <n-avatar :src="aiInfo.avatar" size="small" round />
           <div>
             <div class="font-medium text-gray-900 dark:text-white">
-              {{ currentSession?.sessionTitle || aiInfo.name }}
+              {{ currentSession?.title || aiInfo.name }}
             </div>
             <div class="text-xs text-gray-500 dark:text-gray-400">{{ aiInfo.subtitle }}</div>
           </div>

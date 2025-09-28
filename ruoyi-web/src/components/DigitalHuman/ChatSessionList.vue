@@ -36,10 +36,10 @@
             <div class="flex items-start justify-between">
               <div class="flex-1 min-w-0">
                 <h4 class="text-sm font-medium text-gray-900 dark:text-white truncate">
-                  {{ session.sessionTitle || '未命名会话' }}
+                  {{ session.title || '未命名会话' }}
                 </h4>
                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400 line-clamp-2">
-                  {{ session.sessionContent || '暂无内容' }}
+                  {{ session.lastMessage || '暂无内容' }}
                 </p>
                 <p class="mt-2 text-xs text-gray-400 dark:text-gray-500">
                   {{ formatDate(session.createTime) }}
@@ -55,12 +55,6 @@
       </n-scrollbar>
     </div>
 
-    <!-- 底部加载更多 -->
-    <div v-if="hasMore && !loading" class="p-4 border-t border-gray-200 dark:border-gray-700">
-      <n-button block quaternary @click="loadMore">
-        加载更多
-      </n-button>
-    </div>
   </div>
 </template>
 
@@ -68,7 +62,7 @@
 import { ref, onMounted, computed } from 'vue'
 import { NButton, NIcon, NScrollbar, NSpin } from 'naive-ui'
 import { Refresh as RefreshIcon } from '@vicons/ionicons5'
-import { getChatSessionList, type ChatSessionVo } from '@/api/digitalHuman'
+import { getDigitalHumanSessionList, type DigitalHumanSessionVo } from '@/api/digitalHuman'
 import { useUserStore } from '@/store'
 
 interface Props {
@@ -77,7 +71,7 @@ interface Props {
 }
 
 interface Emits {
-  (e: 'session-select', session: ChatSessionVo): void
+  (e: 'session-select', session: DigitalHumanSessionVo): void
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -88,13 +82,9 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<Emits>()
 
 const userStore = useUserStore()
-const sessions = ref<ChatSessionVo[]>([])
+const sessions = ref<DigitalHumanSessionVo[]>([])
 const loading = ref(false)
-const currentPage = ref(1)
-const pageSize = ref(20)
-const total = ref(0)
-
-const hasMore = computed(() => sessions.value.length < total.value)
+const hasMore = ref(false) // 新接口不分页，所以不需要分页相关状态
 
 const formatDate = (dateStr: string) => {
   const date = new Date(dateStr)
@@ -113,30 +103,20 @@ const formatDate = (dateStr: string) => {
   }
 }
 
-const loadSessions = async (append = false) => {
+const loadSessions = async () => {
   if (loading.value) return
   
   loading.value = true
   try {
     const params = {
-      pageNum: append ? currentPage.value + 1 : 1,
-      pageSize: pageSize.value,
       userId: userStore.userInfo?.userId,
-      orderByColumn: 'createTime',
-      isAsc: 'desc'
+      digitalHumanId: props.digitalHumanId
     }
     
-    const response = await getChatSessionList(params)
-    
-    if (append) {
-      sessions.value.push(...response.rows)
-      currentPage.value++
-    } else {
-      sessions.value = response.rows
-      currentPage.value = 1
-    }
-    
-    total.value = response.total
+    console.log('加载数字人会话列表，参数:', params)
+    const response = await getDigitalHumanSessionList(params)
+    console.log('数字人会话列表响应:', response)
+    sessions.value = response || []
   } catch (error) {
     console.error('加载会话列表失败:', error)
   } finally {
@@ -145,14 +125,10 @@ const loadSessions = async (append = false) => {
 }
 
 const refreshSessions = () => {
-  loadSessions(false)
+  loadSessions()
 }
 
-const loadMore = () => {
-  loadSessions(true)
-}
-
-const selectSession = (session: ChatSessionVo) => {
+const selectSession = (session: DigitalHumanSessionVo) => {
   emit('session-select', session)
 }
 
